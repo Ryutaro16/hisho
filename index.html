@@ -189,6 +189,15 @@
   .chips::-webkit-scrollbar { display:none; }
   .chips button { flex:none; min-height:36px; padding:4px 12px; border-radius:18px; font-size:15px; white-space:nowrap; }
   .chips button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .chips button small { opacity:.75; margin-left:3px; }
+  #areaChips button { font-size:14px; padding:4px 10px; min-height:34px; }
+  /* 分野のボタン(ToDoの追加・直す窓)。もう一度押すと外れる */
+  .areapick { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 6px; }
+  .areapick button { min-height:38px; padding:4px 2px; font-size:14px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .areapick button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .arealbl { font-size:14px; color:var(--mut); margin-top:6px; }
+  /* ホーム:勤務日のその勤務先のToDo */
+  .wg .worktoday { border:1px solid var(--line); border-left:4px solid var(--acc); border-radius:10px; padding:2px 8px 4px; margin:6px 0; }
   .showdone { display:flex; align-items:center; gap:6px; margin:0 2px 6px; }
   .showdone input { width:18px; height:18px; }
   .lrow { display:flex; gap:10px; align-items:flex-start; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 10px; margin:5px 0; }
@@ -615,6 +624,7 @@
   <div id="pageList" hidden>
     <header><button class="link back" data-back="pageHome">‹ ホーム</button><button id="addItem">＋ 追加</button></header>
     <div class="chips" id="chips"></div>
+    <div class="chips" id="areaChips" hidden></div>
     <div id="remBox" hidden>
       <div class="searchbox"><input id="remSearch" type="search" placeholder="🔍 覚えておくことを検索"></div>
       <div class="askbox"><span class="askin"><input id="askQ" placeholder="🤖 秘書に聞く(例:タイヤのこと何か言ってた?)" enterkeyhint="send"><button class="askclr" data-for="askQ" aria-label="消す" hidden>✕</button><button class="askmic" data-for="askQ" aria-label="声で入れる">🎙</button></span><button id="askBtn">聞く</button></div>
@@ -724,6 +734,7 @@
   <div class="two"><label><span id="evDateLbl">日付</span><input type="date" id="evDate"></label><label data-ev>最終日(何日も続くとき)<input type="date" id="evEndDate"></label></div>
   <div class="two" data-ev><label>開始(空なら終日)<input type="time" id="evStart"></label><label>終了<input type="time" id="evEnd"></label></div>
   <label data-ev>場所<input id="evPlace"></label>
+  <div id="evAreaRow" hidden><div class="arealbl">分野(押さなければ分野なし)</div><div class="areapick" id="evArea"></div></div>
   <label>メモ<input id="evNote"></label>
   <label id="evRepeatRow">くり返し<select id="evRepeat"><option value="">しない</option><option value="weekly">毎週(同じ曜日)</option><option value="monthly">毎月(同じ日)</option><option value="yearly">毎年(同じ月日)</option></select></label>
   <div class="muted" id="evRepeatNote" hidden>くり返しの予定です。直す・消すは、Googleカレンダーのアプリで行ってください(1回だけか、全部かを選べるため)。</div>
@@ -735,6 +746,7 @@
   <h3 id="itemDlgTitle" tabindex="-1">項目</h3>
   <label>項目<input id="itName"></label>
   <div class="two"><label>分野<select id="itCat"></select></label><label>期限<input type="date" id="itDue"></label></div>
+  <div id="itAreaRow" hidden><div class="arealbl">分野(ToDo・アイデア)</div><div class="areapick" id="itArea"></div></div>
   <label>相手<input id="itPerson"></label>
   <label>くわしく(1行に1つ)<textarea id="itDetail" rows="5"></textarea></label>
   <div class="row-btns"><button class="main" id="itSave">保存</button><button id="itCancel">閉じる</button><button id="itStow" hidden>📦 しまう</button><button class="danger" id="itDel">削除</button></div>
@@ -755,7 +767,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "d8723a2613a1faef1da3f50bf12f9c7a6856af27";
+const BUILD = "acf69bd3e47815726d6d85b796be90ca35cc50fa";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -772,7 +784,7 @@ const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">"
 
 // 個人の設定(分野の名前と絵文字・勤務先と曜日・締め日・有給の言葉)。この画面は公開の場所に置くので、
 // 個人が分かる言葉はここに書かず、合言葉の通ったサーバー(server/profile.mjs)から読んで、この端末に控える。applyProfile で入れる
-let CATEGORIES = [], ICON = {}, WORK = {}, PROFILE = null;
+let CATEGORIES = [], ICON = {}, WORK = {}, PROFILE = null, AREAS = [];
 
 // この端末だけの保存(書きかけと設定)。使えない環境でも動くようにする
 const store = {
@@ -1901,7 +1913,7 @@ function rowHtml(it, mode = view) {
   // くわしくが2行以上なら「中身N件」、1行なら短く
   const op = openRows.has(String(it.id));
   const det = op ? "" : dl.length > 1 ? `中身${dl.length}件 ▾` : dl[0] ? esc(dl[0].length > 40 ? dl[0].slice(0, 40) + "…" : dl[0]) : "";
-  const sub = [it.area, it.kind, it.person && "👤" + it.person, it.due && `<span class="due">期限 ${md(it.due)}</span>`, det, mode !== "todo" && it.item_date && md(it.item_date)].filter(Boolean);
+  const sub = [it.area && areaText(it.area), it.kind, it.person && "👤" + it.person, it.due && `<span class="due">期限 ${md(it.due)}</span>`, det, mode !== "todo" && it.item_date && md(it.item_date)].filter(Boolean);
   const done = it.status === "完了" || doneWait.has(String(it.id));
   // まだのToDoだけ「期限を動かす」(期限のない行には「期限なし」を出さない)
   const snz = op && it.category === "ToDo" && !done ? `<div class="snz">期限を動かす</div><div class="xpb snzb"><button class="xsnz" data-to="1">明日へ</button><button class="xsnz" data-to="7">来週へ</button><button class="xsnz" data-to="m">来月へ</button>${it.due ? `<button class="xsnz" data-to="">期限なし</button>` : ""}</div>` : "";
@@ -1912,6 +1924,23 @@ function rowHtml(it, mode = view) {
     ${CHECKABLE.includes(it.category) || it.category === "アイデア" ? `<input type="checkbox" ${done ? "checked" : ""} aria-label="完了">` : ""}
     <div class="tx"><span>${esc(it.title)}</span>${sub.length ? `<small>${sub.map((x) => (x.startsWith("<") ? x : esc(x))).join("・")}</small>` : ""}${ask}${xp}</div>${doneWait.has(String(it.id)) ? `<span class="undo" role="button">もう一度押すと戻る</span>` : ""}</div>`;
 }
+// ToDo一覧の上の切り替え(すべて/勤務先ごと/仕事以外)。数はまだのToDo
+function renderAreaChips(items) {
+  const works = AREAS.filter((a) => a.work);
+  $("areaChips").hidden = !works.length;
+  if (!works.length) { todoArea = ""; return; }
+  if (todoArea && todoArea !== "other" && !areaOf(todoArea)) todoArea = "";
+  const open = items.filter((i) => i.status !== "完了"), n = (k) => open.filter((i) => inTodoArea(i, k)).length;
+  const chip = (k, label) => `<button data-a="${esc(k)}" class="${todoArea === k ? "on" : ""}">${label}<small>${n(k)}</small></button>`;
+  $("areaChips").innerHTML = chip("", "すべて") + works.map((a) => chip(a.v, `${a.icon} ${esc(a.short || a.label)}`)).join("") + chip("other", "🏠 仕事以外");
+}
+$("areaChips").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  todoArea = b.dataset.a;
+  try { localStorage.setItem("hisho:todoArea", todoArea); } catch {}
+  loadList();
+});
 function group(title, items, cls = "") { return items.length ? `<div class="group"><h3 class="${cls}">${title} <small>${items.length}</small></h3>${items.map(rowHtml).join("")}</div>` : ""; }
 async function loadList() {
   if (view === "todo") pullTasks();
@@ -1919,16 +1948,20 @@ async function loadList() {
   const v = VIEWS.find((x) => x[0] === view) || VIEWS[0];
   $("showDone").parentElement.hidden = view === "record" || view === "goal" || view === "idea";
   $("remBox").hidden = view !== "remember";
+  if (view !== "todo") $("areaChips").hidden = true;
   $("showDoneLbl").textContent = view === "remember" ? "しまったものも見る" : "完了したものも見る";
   if (!$("list").children.length) $("list").innerHTML = `<div class="muted">読み込み中…</div>`;
   try {
-    const { items } = await post("/api/items", { categories: v[2], status: $("showDone").checked || !(CHECKABLE.includes(v[2][0]) || view === "remember") ? "" : "未着手" });
+    let { items } = await post("/api/items", { categories: v[2], status: $("showDone").checked || !(CHECKABLE.includes(v[2][0]) || view === "remember") ? "" : "未着手" });
     listItemsCache = items;
     if (view !== v[0]) return;
     if (view === "remember") { renderRemember(); return; }
-    if (!items.length) { $("list").innerHTML = `<div class="soon">まだありません。🎤で話すと、ここにたまっていきます</div>`; return; }
+    if (!items.length) { $("areaChips").hidden = true; $("list").innerHTML = `<div class="soon">まだありません。🎤で話すと、ここにたまっていきます</div>`; return; }
     if (view === "todo") {
+      renderAreaChips(items);
+      items = items.filter((i) => inTodoArea(i));
       const t = todayStr(), tm = addDays(t, 1), we = weekEnd(), nwe = addDays(we, 7), open = items.filter((i) => i.status !== "完了");
+      if (!items.length) { $("list").innerHTML = `<div class="soon">この分野のToDoはありません</div>`; return; }
       const byDue = (a, b) => (a.due || "9").localeCompare(b.due || "9") || b.id - a.id;
       $("list").innerHTML =
         group("⚠️ 期限切れ", open.filter((i) => i.due && i.due < t).sort(byDue), "over") +
@@ -2091,6 +2124,29 @@ async function snooze(it, to, btn) {
     alert(e.message);
   }
 }
+// ---- 分野(ToDo・アイデアの area)。名前は個人の設定(AREAS)から ----
+const areaOf = (v) => AREAS.find((a) => a.v === v);
+const areaText = (v) => { const a = areaOf(v); return a ? `${a.icon} ${a.label}` : v; };
+const workArea = (place) => AREAS.find((a) => a.work && a.work === place)?.v || "";
+// 今日の勤務先の分野(休み・勤務先なしは "")。カレンダーを読む前は曜日だけで決める
+function todayWorkArea() { try { return workArea(workOf(todayStr()).place); } catch { return ""; } }
+// ToDo一覧の切り替え:"" すべて / 分野の値 / "other" 仕事以外。端末に覚えておく
+let todoArea = "";
+try { todoArea = localStorage.getItem("hisho:todoArea") || ""; } catch {}
+const isWork = (v) => !!areaOf(v)?.work;
+const inTodoArea = (it, k = todoArea) => !k || (k === "other" ? !isWork(it.area) : it.area === k);
+function areaPick(box, v) {
+  box.dataset.v = v || "";
+  box.innerHTML = AREAS.map((a) => `<button type="button" data-v="${esc(a.v)}" class="${a.v === v ? "on" : ""}">${a.icon} ${esc(a.label)}</button>`).join("");
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".areapick button");
+  if (!b) return;
+  const box = b.parentElement, v = box.dataset.v === b.dataset.v ? "" : b.dataset.v;
+  areaPick(box, v);
+});
+// 追加の窓で最初に選んでおく分野:ToDo一覧で選んでいる分野 → 今日の勤務先
+const defaultArea = () => (!$("pageList").hidden && view === "todo" && areaOf(todoArea) ? todoArea : todayWorkArea());
 // 項目の追加・修正・削除
 let itEditing = null;
 function openItem(it) {
@@ -2099,6 +2155,7 @@ function openItem(it) {
   $("itemDlgTitle").textContent = it ? "項目を直す" : "項目を追加";
   $("itName").value = it?.title || ""; $("itCat").value = it?.category || (v?.[2]?.[0] ?? "ToDo");
   $("itDue").value = it?.due || ""; $("itPerson").value = it?.person || ""; $("itDetail").value = it?.detail || "";
+  areaPick($("itArea"), it ? it.area || "" : defaultArea()); itAreaShow();
   $("itDel").hidden = !it;
   $("itStow").hidden = !it || it.category !== "覚えておくこと";
   $("itStow").textContent = it?.status === "完了" ? "↩ 戻す" : "📦 しまう";
@@ -2109,7 +2166,9 @@ function openItem(it) {
   $("itemDlg").showModal();
 }
 let itSnap = "";
-const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail"].map((k) => $(k).value).join("\n");
+const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail"].map((k) => $(k).value).join("\n") + "\n" + $("itArea").dataset.v;
+const itAreaShow = () => { $("itAreaRow").hidden = !AREAS.length || !["ToDo", "アイデア"].includes($("itCat").value); };
+$("itCat").addEventListener("change", itAreaShow);
 // 外側を押すと閉じる。書き換えている途中なら確かめる
 $("itemDlg").addEventListener("click", (e) => {
   if (e.target !== $("itemDlg")) return;
@@ -2121,6 +2180,7 @@ $("addItem").onclick = () => openItem(null);
 $("itCancel").onclick = () => $("itemDlg").close();
 $("itSave").onclick = async () => {
   const item = { title: $("itName").value.trim(), category: $("itCat").value, due: $("itDue").value, person: $("itPerson").value.trim(), detail: $("itDetail").value.trim() };
+  if (!$("itAreaRow").hidden) item.area = $("itArea").dataset.v || "";
   if (!item.title) { alert("項目を入れてください"); return; }
   try {
     const r = await post("/api/item", itEditing ? { action: "update", id: itEditing.id, item } : { action: "add", item });
@@ -2441,7 +2501,10 @@ async function loadHome() {
     const rem = h.remember || { count: 0, latest: [] };
     homeCache = [...famRows, ...h.focus, ...h.todos, ...rem.latest, ...h.ideas.latest, ...h.shop.latest];
     const t = todayStr(), tm = addDays(t, 1), we = addDays(t, 6);
-    const notFocus = h.todos.filter((i) => !i.focused);
+    // 勤務日は、その勤務先のToDoを上の枠にまとめて出す(残りは今までどおり期限順)
+    const wa = todayWorkArea(), wInfo = areaOf(wa);
+    const workRows = wa ? h.todos.filter((i) => !i.focused && i.area === wa).sort((a, b) => (a.due || "9").localeCompare(b.due || "9") || b.id - a.id) : [];
+    const notFocus = h.todos.filter((i) => !i.focused && !workRows.includes(i));
     const byDue = (a, b) => (a.due || "9").localeCompare(b.due || "9") || b.id - a.id;
     const soon = notFocus.filter((i) => i.due && i.due <= tm).sort(byDue), week = notFocus.filter((i) => i.due > tm && i.due <= we).sort(byDue);
     // ToDo は毎日パッと見えるように、期限の近いものから10件まで(足りなければ先の期限・期限なしで埋める)
@@ -2456,10 +2519,11 @@ async function loadHome() {
       `<div class="wg now"><div class="wgt"><span>⭐ 今やること</span><button data-open="todo">選ぶ ›</button></div>` +
       (h.focus.length ? h.focus.map((i) => rowHtml(i, "focus")).join("") : `<div class="empty">ToDoの☆を押すと、ここに入ります</div>`) + `</div>` +
       `<div class="wg"><div class="wgt"><span>✅ ToDo${h.doneWeek ? `<button class="donewk" data-donewk aria-label="今週片付けたToDo">今週 ✔${h.doneWeek}</button>` : ""}</span><button data-open="todo">すべて ${h.todos.length} ›</button></div>` +
-      (soonShow.length ? `<div class="g">期限切れ・今日・明日</div>${rows(soonShow)}` : "") +
+      (workRows.length ? `<div class="worktoday"><div class="g">${wInfo.icon} 今日は${esc(wInfo.label)}(${workRows.length}件)</div>${rows(workRows)}</div>` : "") +
+      (soonShow.length ? `<div class="g">${workRows.length ? "そのほか " : ""}期限切れ・今日・明日</div>${rows(soonShow)}` : "") +
       (weekShow.length ? `<div class="g">1週間以内</div>${rows(weekShow)}` : "") +
       (laterShow.length ? `<div class="g">それ以降・期限なし</div>${rows(laterShow)}` : "") +
-      (!notFocus.length ? `<div class="empty">ToDoはありません</div>` : "") +
+      (!notFocus.length && !workRows.length ? `<div class="empty">ToDoはありません</div>` : "") +
       (todoRest > 0 ? `<button class="link more-todo" data-open="todo">ほか ${todoRest}件を見る ›</button>` : "") + `</div>` +
       `<div class="wg"><div class="wgt"><span>🧠 覚えておくこと</span><button data-open="remember">すべて・検索 ${rem.count} ›</button></div>` +
       (rem.latest.length ? rem.latest.map((i) => rowHtml(i, "remember")).join("") : `<div class="empty">「〜を覚えておいて」と話すと、ここに入ります</div>`) + `</div>` +
@@ -3162,6 +3226,7 @@ function setEvKind(k) {
   const todo = k === "todo";
   for (const b of $("evKind").children) b.classList.toggle("on", b.dataset.k === k);
   for (const el of $("evDlg").querySelectorAll("[data-ev]")) el.hidden = todo;
+  $("evAreaRow").hidden = !todo || !AREAS.length;
   $("evRepeatRow").hidden = todo || !!evEditing;
   $("evTitle").textContent = evEditing ? "予定を直す" : todo ? "ToDoを追加" : "予定を追加";
   $("evNameLbl").textContent = todo ? "ToDoの名前" : "予定の名前";
@@ -3181,6 +3246,7 @@ function openEvent(ev, day, kind = "ev") {
   const rep = !!ev?.repeat;
   $("evRepeatNote").hidden = !rep; $("evSave").hidden = rep; $("evDel").hidden = !ev || rep;
   $("evKind").hidden = !!ev; // 直すときは切り替えない
+  areaPick($("evArea"), ev ? "" : defaultArea());
   setEvKind(ev ? "ev" : kind);
   $("evDlg").showModal();
 }
@@ -3197,7 +3263,7 @@ async function evDo(body, msg, path = "/api/calendar") {
 }
 $("evSave").onclick = () => {
   if (evKind === "todo") {
-    const item = { title: $("evName").value.trim(), category: "ToDo", due: $("evDate").value, detail: $("evNote").value.trim() };
+    const item = { title: $("evName").value.trim(), category: "ToDo", due: $("evDate").value, detail: $("evNote").value.trim(), area: $("evArea").dataset.v || "" };
     if (!item.title) { alert("ToDoの名前を入れてください"); return; }
     evDo({ action: "add", item }, item.due ? "ToDoに入れました" : "ToDoに入れました(期限なし)", "/api/item");
     return;
@@ -3407,6 +3473,7 @@ function applyProfile(p) {
   CATEGORIES = p?.categories || [];
   ICON = p?.icons || {};
   WORK = p?.work || {};
+  AREAS = p?.areas || [];
   VIEWS.find((v) => v[0] === "record")[2] = p?.records || [];
   // 家族からの依頼(LINEで届く)。設定にあるときだけ、一覧のチップとチェックを足す
   const fam = p?.family, fv = VIEWS.findIndex((v) => v[0] === "family");
