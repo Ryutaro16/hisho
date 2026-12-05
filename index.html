@@ -195,6 +195,32 @@
   .areapick { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 6px; }
   .areapick button { min-height:38px; padding:4px 2px; font-size:14px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .areapick button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  /* 🏢 会社の台帳(名前・種類は個人の設定から) */
+  .kindpick { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 6px; }
+  .kindpick button { min-height:38px; padding:4px 2px; font-size:14px; border-radius:10px; white-space:nowrap; }
+  .kindpick button.on { background:#5b3fa8; color:#fff; border-color:#5b3fa8; }
+  .conote { font-size:12px; color:var(--sub); background:var(--note-bg); border:1px solid var(--note-line); border-radius:8px; padding:6px 8px; margin:6px 0; }
+  .wg.co { border-color:#cfc3ee; }
+  .corow { font-size:14px; padding:6px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .wg .corow:first-of-type { border-top:none; }
+  .cotag { display:inline-block; font-size:11px; border-radius:6px; padding:0 6px; margin-right:4px; background:#f1edfa; color:#5b3fa8; font-weight:700; vertical-align:1px; }
+  .conext { font-size:13px; color:#b45f06; padding:4px 0 0; cursor:pointer; }
+  .coyr { display:flex; align-items:center; justify-content:space-between; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px 8px; margin-bottom:8px; }
+  .coyr > div { text-align:center; } .coyr small { display:block; color:var(--sub); font-size:12px; }
+  .coyr button { font-size:22px; min-width:44px; } .coyr button:disabled { opacity:.25; }
+  .cosum { background:#f1edfa; border-radius:12px; padding:8px 12px; font-size:14px; margin-bottom:8px; }
+  .cosum small { display:block; color:var(--sub); font-size:12px; }
+  .comon { font-size:13px; color:var(--sub); font-weight:700; margin:12px 2px 2px; }
+  .corec .tx > span { display:flex; justify-content:space-between; gap:8px; } .corec .yen { font-weight:700; white-space:nowrap; }
+  #printArea { display:none; }
+  @media print {
+    body > *:not(#printArea) { display:none !important; }
+    #printArea { display:block !important; color:#000; background:#fff; font-size:11pt; }
+    #printArea h2 { font-size:15pt; text-align:center; margin:0; } #printArea .sub { text-align:center; font-size:9pt; margin:2px 0 10px; }
+    #printArea table { width:100%; border-collapse:collapse; } #printArea th, #printArea td { border:1px solid #777; padding:3px 5px; vertical-align:top; font-size:10pt; }
+    #printArea th { background:#eee; } #printArea td.r { text-align:right; white-space:nowrap; } #printArea .foot { text-align:right; font-size:9pt; margin-top:6px; }
+    #printArea tr { page-break-inside:avoid; }
+  }
   .arealbl { font-size:14px; color:var(--mut); margin-top:6px; }
   /* ホーム:勤務日のその勤務先のToDo */
   .wg .worktoday { border:1px solid var(--line); border-left:4px solid var(--acc); border-radius:10px; padding:2px 8px 4px; margin:6px 0; }
@@ -561,6 +587,18 @@
     <div class="muted" id="noteMsg"></div>
   </div>
 
+  <!-- 🏢 会社の台帳(ホームの枠から。名前・種類・年度の区切りは個人の設定から) -->
+  <div id="pageCo" hidden>
+    <header><button class="link back" data-back="pageHome">‹ ホーム</button><h1 id="coTitle">台帳</h1><button id="coAdd">＋ 記録</button></header>
+    <div class="coyr"><button class="link" id="coPrev" aria-label="前の年度">‹</button><div><b id="coTerm"></b><small id="coSpan"></small></div><button class="link" id="coNext" aria-label="次の年度">›</button></div>
+    <div class="cosum" id="coSum"></div>
+    <div class="searchbox"><input id="coQ" type="search" placeholder="🔍 言葉で探す(例:電気、法人税)" autocomplete="off"></div>
+    <div class="chips" id="coChips"></div>
+    <div id="coList"></div>
+    <div class="row-btns" style="margin-top:12px"><button id="coCsv">📄 CSVで書き出す</button><button id="coPrint">🖨 印刷・PDF</button></div>
+    <p class="muted" style="font-size:13px">書き出し・印刷は、今見ている年度(種類・言葉で絞っていればその分)です。印刷は iPhone の「プリント」で、紙かPDF(共有→ファイルに保存)にできます。</p>
+  </div>
+
   <!-- ☀️ 朝のレポート(Macの定期タスクが毎朝5時に置く) -->
   <div id="pageMorning" hidden>
     <div id="mornLeave"></div>
@@ -700,6 +738,7 @@
   </div>
 </main>
 
+<div id="printArea"></div>
 <nav class="tabs">
   <button data-page="pageSpeak" class="on"><b>🎤</b>話す</button>
   <button data-page="pageHome"><b>🏠</b>ホーム</button>
@@ -747,8 +786,18 @@
   <label>項目<input id="itName"></label>
   <div class="two"><label>分野<select id="itCat"></select></label><label>期限<input type="date" id="itDue"></label></div>
   <div id="itAreaRow" hidden><div class="arealbl">分野(ToDo・アイデア)</div><div class="areapick" id="itArea"></div></div>
+  <div id="coRow" hidden>
+    <label>手続きをした日<input type="date" id="itDate"></label>
+    <div class="arealbl">種類</div><div class="kindpick" id="itKind"></div>
+    <label>金額(円・あれば)<input id="itAmount" inputmode="numeric" placeholder="例 12000"></label>
+  </div>
   <label>相手<input id="itPerson"></label>
-  <label>くわしく(1行に1つ)<textarea id="itDetail" rows="5"></textarea></label>
+  <label><span id="itDetailLbl">くわしく(1行に1つ)</span><textarea id="itDetail" rows="5"></textarea></label>
+  <div id="coNextRow" hidden>
+    <label>次にやること(あれば・ToDoにも入ります)<input id="itNext" placeholder="例 1月の請求がカード払いになったか確認"></label>
+    <label>その期限<input type="date" id="itNextDue"></label>
+    <div class="conote">カード番号・口座番号・暗証番号は書かないでください。領収書は今までどおり会計ソフト・紙で保存します。</div>
+  </div>
   <div class="row-btns"><button class="main" id="itSave">保存</button><button id="itCancel">閉じる</button><button id="itStow" hidden>📦 しまう</button><button class="danger" id="itDel">削除</button></div>
 </dialog>
 
@@ -767,7 +816,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "acf69bd3e47815726d6d85b796be90ca35cc50fa";
+const BUILD = "8e6d49aed8bfdf8aa2f51b1358d02d7f3f9f4150";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -858,8 +907,8 @@ function md(s) {
 }
 
 // ---- ページの切り替え。一覧(pageList)と設定(pageSet)はホームから開くので、タブはホームを光らせる ----
-const TAB_OF = { pageSearch: "pageHome", pageList: "pageHome", pageSet: "pageHome", pageLeave: "pageCal", pageNote: "pageHome", pageCost: "pageHome", pageAsks: "pageMemo" };
-const PAGES = ["pageSpeak", "pageHome", "pageCal", "pageMemo", "pageMorning", "pageList", "pageSet", "pageLeave", "pageNote", "pageCost", "pageAsks", "pageSearch"];
+const TAB_OF = { pageSearch: "pageHome", pageList: "pageHome", pageSet: "pageHome", pageLeave: "pageCal", pageNote: "pageHome", pageCost: "pageHome", pageAsks: "pageMemo", pageCo: "pageHome" };
+const PAGES = ["pageSpeak", "pageHome", "pageCal", "pageMemo", "pageMorning", "pageList", "pageSet", "pageLeave", "pageNote", "pageCost", "pageAsks", "pageSearch", "pageCo"];
 // 設定や一覧の中から開くページ(戻ると、その親のページへ。積んだ履歴はそのまま)
 const PARENT = { pageCost: "pageSet" };
 // 一覧・設定を開いたら履歴を1つ積む。Safari の「戻る」スライドや、下の左端スライドで戻れるようにするため
@@ -886,6 +935,7 @@ function showPage(page, fromPop = false) {
   if (page === "pageSpeak") requestAnimationFrame(growAll);
   if (page === "pageCost") { TAB_OF.pageCost = TAB_OF.pageSet; renderCost(); }
   if (page === "pageAsks") loadAsks();
+  if (page === "pageCo") loadCo();
   if (page === "pageSearch") { runFind(); $("findQ").focus(); }
 }
 for (const b of document.querySelectorAll("nav.tabs button")) b.onclick = () => showPage(b.dataset.page);
@@ -2019,7 +2069,7 @@ $("askAns").addEventListener("click", (e) => {
 
 // 今いる画面(ホームか一覧)を読み直す
 // (項目を直したあとなので、ホームの📅今日も間をあけずに読み直す)
-const refreshCurrent = () => (curPage === "pageSearch" ? runFind() : !$("pageHome").hidden ? ((todayFetchedAt = 0), loadHome()) : loadList());
+const refreshCurrent = () => (curPage === "pageCo" ? loadCo() : curPage === "pageSearch" ? runFind() : !$("pageHome").hidden ? ((todayFetchedAt = 0), loadHome()) : loadList());
 let homeCache = [];
 // □で完了にしたら4秒は取り消し線で残し、もう一度押せば戻す(2026-11-06 案B)。
 // 記録への保存は4秒たってから(Googleのタスク・奥さんへの「済みました」もそのとき)なので、取り消せば何も送らない
@@ -2149,11 +2199,13 @@ document.addEventListener("click", (e) => {
 const defaultArea = () => (!$("pageList").hidden && view === "todo" && areaOf(todoArea) ? todoArea : todayWorkArea());
 // 項目の追加・修正・削除
 let itEditing = null;
-function openItem(it) {
+function openItem(it, defCat) {
   itEditing = it;
   const v = VIEWS.find((x) => x[0] === view);
   $("itemDlgTitle").textContent = it ? "項目を直す" : "項目を追加";
-  $("itName").value = it?.title || ""; $("itCat").value = it?.category || (v?.[2]?.[0] ?? "ToDo");
+  $("itName").value = it?.title || ""; $("itCat").value = it?.category || defCat || (v?.[2]?.[0] ?? "ToDo");
+  $("itDate").value = it?.item_date || todayStr(); kindPick(it ? it.kind || "" : ""); $("itAmount").value = it?.amount ?? "";
+  $("itNext").value = ""; $("itNextDue").value = ""; itCoShow();
   $("itDue").value = it?.due || ""; $("itPerson").value = it?.person || ""; $("itDetail").value = it?.detail || "";
   areaPick($("itArea"), it ? it.area || "" : defaultArea()); itAreaShow();
   $("itDel").hidden = !it;
@@ -2166,9 +2218,23 @@ function openItem(it) {
   $("itemDlg").showModal();
 }
 let itSnap = "";
-const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail"].map((k) => $(k).value).join("\n") + "\n" + $("itArea").dataset.v;
+const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail", "itDate", "itAmount", "itNext", "itNextDue"].map((k) => $(k).value).join("\n") + "\n" + $("itArea").dataset.v + "\n" + $("itKind").dataset.v;
+// 🏢 会社の記録のとき:手続きをした日・種類・金額・次にやること を出し、期限・相手は隠す
+let COMPANY = null;
+const isCo = (c) => !!COMPANY && c === COMPANY.category;
+function itCoShow() {
+  const co = isCo($("itCat").value);
+  $("coRow").hidden = $("coNextRow").hidden = !co;
+  $("itDue").closest("label").hidden = co; $("itPerson").closest("label").hidden = co;
+  $("itDetailLbl").textContent = co ? "メモ(相手先・手続きの方法など)" : "くわしく(1行に1つ)";
+}
+function kindPick(v) {
+  $("itKind").dataset.v = v || "";
+  $("itKind").innerHTML = (COMPANY?.kinds || []).map((k) => `<button type="button" data-k="${esc(k)}" class="${k === v ? "on" : ""}">${esc(k)}</button>`).join("");
+}
+$("itKind").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) kindPick(b.dataset.k === $("itKind").dataset.v ? "" : b.dataset.k); });
 const itAreaShow = () => { $("itAreaRow").hidden = !AREAS.length || !["ToDo", "アイデア"].includes($("itCat").value); };
-$("itCat").addEventListener("change", itAreaShow);
+$("itCat").addEventListener("change", () => { itAreaShow(); itCoShow(); });
 // 外側を押すと閉じる。書き換えている途中なら確かめる
 $("itemDlg").addEventListener("click", (e) => {
   if (e.target !== $("itemDlg")) return;
@@ -2182,8 +2248,16 @@ $("itSave").onclick = async () => {
   const item = { title: $("itName").value.trim(), category: $("itCat").value, due: $("itDue").value, person: $("itPerson").value.trim(), detail: $("itDetail").value.trim() };
   if (!$("itAreaRow").hidden) item.area = $("itArea").dataset.v || "";
   if (!item.title) { alert("項目を入れてください"); return; }
+  const co = isCo(item.category), next = co ? $("itNext").value.trim() : "";
+  if (co) {
+    Object.assign(item, { due: "", kind: $("itKind").dataset.v || "その他", amount: $("itAmount").value.trim(), item_date: $("itDate").value });
+    if (item.amount && !/^[\d,，０-９]+$/.test(item.amount)) { alert("金額は数字で入れてください(例 12000)"); return; }
+    delete item.person;
+  }
   try {
     const r = await post("/api/item", itEditing ? { action: "update", id: itEditing.id, item } : { action: "add", item });
+    // 次にやること → 会社のToDo
+    if (next) await post("/api/item", { action: "add", item: { category: "ToDo", title: next, due: $("itNextDue").value, area: COMPANY.area || "" } });
     $("itemDlg").close(); toast(itEditing ? "直しました" : "追加しました"); refreshCurrent();
     if (r.warn) alert(r.warn); // Googleのタスクに入らなかったとき
   } catch (e) { alert(e.message); }
@@ -2525,6 +2599,9 @@ async function loadHome() {
       (laterShow.length ? `<div class="g">それ以降・期限なし</div>${rows(laterShow)}` : "") +
       (!notFocus.length && !workRows.length ? `<div class="empty">ToDoはありません</div>` : "") +
       (todoRest > 0 ? `<button class="link more-todo" data-open="todo">ほか ${todoRest}件を見る ›</button>` : "") + `</div>` +
+      (COMPANY && h.company ? `<div class="wg co"><div class="wgt"><span>${COMPANY.icon} ${esc(COMPANY.title)}</span><button data-co>台帳を開く ›</button></div>` +
+        (h.company.latest.length ? h.company.latest.map((i) => `<div class="corow" data-co>${i.item_date ? md(i.item_date).replace(/\(.\)$/, "") + " " : ""}${i.kind ? `<span class="cotag">${esc(i.kind)}</span>` : ""}${esc(i.title)}${i.amount != null ? ` <b>${yenFmt(i.amount)}円</b>` : ""}</div>`).join("") : `<div class="empty">会社の手続き・支払いを話すか「台帳を開く」の＋で、ここに入ります</div>`) +
+        h.company.next.map((t) => `<div class="conext" data-co>⏰ 次にやること:${t.due ? md(t.due) + " " : ""}${esc(t.title)}</div>`).join("") + `</div>` : "") +
       `<div class="wg"><div class="wgt"><span>🧠 覚えておくこと</span><button data-open="remember">すべて・検索 ${rem.count} ›</button></div>` +
       (rem.latest.length ? rem.latest.map((i) => rowHtml(i, "remember")).join("") : `<div class="empty">「〜を覚えておいて」と話すと、ここに入ります</div>`) + `</div>` +
       `<div class="wg"><div class="wgt"><span>💡 アイデア</span><button data-open="idea">すべて ${h.ideas.count} ›</button></div>` +
@@ -2546,7 +2623,76 @@ $("home").addEventListener("click", (e) => {
   const b = e.target.closest("[data-open]");
   if (b) openList(b.dataset.open);
   if (e.target.closest("[data-note]")) showPage("pageNote");
+  if (e.target.closest("[data-co]")) showPage("pageCo");
 });
+// ---- 🏢 会社の台帳。年度は決算期に合わせて COMPANY.fyStart 月から(年度は始まりの年で呼ぶ。第1期は設立日 COMPANY.first から) ----
+let coItems = [], coFy = null, coKind = "", coTimer = null;
+const yenFmt = (n) => Number(n).toLocaleString("ja-JP");
+const fyOf = (d) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= (COMPANY?.fyStart || 1) ? y : y - 1; };
+const coDate = (i) => i.item_date || String(i.created_at || "").slice(0, 10);
+function fySpan(y) {
+  const fs = COMPANY?.fyStart || 1, ey = fs === 1 ? y : y + 1, em = fs === 1 ? 12 : fs - 1;
+  const st = `${y}-${pad(fs)}-01`, en = `${ey}-${pad(em)}-${pad(new Date(ey, em, 0).getDate())}`;
+  const first = COMPANY?.first;
+  return [first && fyOf(first) === y && first > st ? first : st, en];
+}
+const termLabel = (y) => { const n = COMPANY?.first ? y - fyOf(COMPANY.first) + 1 : 0; return n >= 1 ? `第${n}期` : `${y}年度`; };
+const jpDate = (d) => `${Number(d.slice(0, 4))}年${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日`;
+function coYears() {
+  const set = new Set([fyOf(todayStr()), ...coItems.map((i) => fyOf(coDate(i)))]);
+  if (COMPANY?.first) for (let y = fyOf(COMPANY.first); y <= fyOf(todayStr()); y++) set.add(y);
+  return [...set].sort((a, b) => a - b);
+}
+const coWords = () => $("coQ").value.trim().split(/\s+/).filter(Boolean).slice(0, 5);
+const coInYear = () => coItems.filter((i) => fyOf(coDate(i)) === coFy);
+const coShown = () => coInYear().filter((i) => (!coKind || i.kind === coKind) && coWords().every((w) => `${i.title}\n${i.detail}\n${i.kind}`.includes(w)));
+async function loadCo() {
+  if (!COMPANY) { $("coList").innerHTML = `<div class="soon">設定を読み込んでいます…</div>`; return; }
+  if (!coItems.length) $("coList").innerHTML = `<div class="muted">読み込み中…</div>`;
+  try { coItems = (await post("/api/company", {})).items || []; } catch (e) { $("coList").innerHTML = `<div class="soon">${esc(e.message)}</div>`; return; }
+  if (coFy == null || !coYears().includes(coFy)) coFy = fyOf(todayStr());
+  renderCo();
+}
+function renderCo() {
+  const years = coYears(), [st, en] = fySpan(coFy), inYear = coInYear(), list = coShown();
+  $("coTerm").textContent = termLabel(coFy);
+  $("coSpan").textContent = `${jpDate(st)}〜${jpDate(en)}`;
+  $("coPrev").disabled = coFy <= years[0]; $("coNext").disabled = coFy >= years[years.length - 1];
+  const sum = list.reduce((a, i) => a + (i.amount || 0), 0), withYen = list.filter((i) => i.amount != null).length;
+  $("coSum").innerHTML = `${coKind || coWords().length ? "絞り込み " : "この年度 "}<b>${list.length}件</b>${withYen ? `　金額の入った記録の合計 <b>${yenFmt(sum)}円</b><small>※ 帳簿の合計ではありません(記録した分だけ)</small>` : ""}`;
+  const cnt = (k) => inYear.filter((i) => i.kind === k).length;
+  $("coChips").innerHTML = [["", `すべて ${inYear.length}`], ...COMPANY.kinds.map((k) => [k, `${k} ${cnt(k)}`])].map(([k, l]) => `<button data-k="${esc(k)}" class="${k === coKind ? "on" : ""}">${esc(l)}</button>`).join("");
+  let html = "", mon = "";
+  for (const i of list) {
+    const d = coDate(i), mk = `${Number(d.slice(0, 4))}年${Number(d.slice(5, 7))}月`;
+    if (mk !== mon) { mon = mk; html += `<div class="comon">${mk}</div>`; }
+    const memo = String(i.detail || "").split("\n")[0];
+    html += `<div class="lrow corec" data-coid="${i.id}"><div class="tx"><span><span>${esc(i.title)}</span>${i.amount != null ? `<span class="yen">${yenFmt(i.amount)}円</span>` : ""}</span><small>${i.kind ? `<span class="cotag">${esc(i.kind)}</span>` : ""}${md(d)}${memo ? "・" + esc(memo) : ""}</small></div></div>`;
+  }
+  $("coList").innerHTML = html || `<div class="soon">${inYear.length ? "見つかりませんでした" : "この年度の記録はまだありません。右上の「＋ 記録」か、話して保存すると入ります"}</div>`;
+}
+$("coPrev").onclick = () => { const y = coYears(); coFy = y[Math.max(0, y.indexOf(coFy) - 1)]; renderCo(); };
+$("coNext").onclick = () => { const y = coYears(); coFy = y[Math.min(y.length - 1, y.indexOf(coFy) + 1)]; renderCo(); };
+$("coChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { coKind = b.dataset.k; renderCo(); } });
+$("coQ").addEventListener("input", () => { clearTimeout(coTimer); coTimer = setTimeout(renderCo, 250); });
+$("coList").addEventListener("click", (e) => { const r = e.target.closest("[data-coid]"); if (r) openItem(coItems.find((i) => i.id === Number(r.dataset.coid))); });
+$("coAdd").onclick = () => openItem(null, COMPANY?.category);
+// CSV(Excel で文字化けしないよう先頭に BOM)。今見ている年度・絞り込みの分
+$("coCsv").onclick = () => {
+  const cell = (v) => (v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const rows = [["日付", "年度", "種類", "内容", "金額(円)", "メモ", "記録した日"], ...[...coShown()].reverse().map((i) => [coDate(i), termLabel(coFy), i.kind, i.title, i.amount ?? "", i.detail, i.created_at ? ymd(new Date(i.created_at)) : ""])];
+  shareCsv("\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), `${COMPANY.ledger}_${termLabel(coFy)}`);
+};
+// 印刷・PDF:印刷用の表を作って、iPhone のプリントを開く(画面には出さない)
+$("coPrint").onclick = () => {
+  const list = [...coShown()].reverse(), [st, en] = fySpan(coFy), sum = list.reduce((a, i) => a + (i.amount || 0), 0);
+  const filt = [coKind && `種類:${coKind}`, coWords().length && `言葉:${coWords().join(" ")}`].filter(Boolean).join("・") || "種類:すべて";
+  $("printArea").innerHTML = `<h2>${esc(COMPANY.print)}</h2><div class="sub">${termLabel(coFy)}(${jpDate(st)}〜${jpDate(en)})　${esc(filt)}　出力日 ${jpDate(todayStr())}</div>` +
+    `<table><tr><th style="width:12%">日付</th><th style="width:14%">種類</th><th>内容・メモ</th><th style="width:14%">金額(円)</th></tr>` +
+    list.map((i) => `<tr><td>${md(coDate(i)).replace(/\(.\)$/, "")}</td><td>${esc(i.kind || "")}</td><td>${esc(i.title)}${i.detail ? `<br><span style="font-size:9pt">${esc(i.detail).replace(/\n/g, "<br>")}</span>` : ""}</td><td class="r">${i.amount != null ? yenFmt(i.amount) : ""}</td></tr>`).join("") +
+    `</table><div class="foot">${list.length}件　金額の入った記録の合計 ${yenFmt(sum)}円(帳簿の合計ではありません)</div>`;
+  window.print();
+};
 // ---- 🔍 全部をまとめて探す(ホームの🔍から。AIなし・0円) ----
 // 項目(全分野・完了したものも)と話したメモを、空白で区切った言葉をすべて含むもので。分野ごとに新しい順・最大20件
 let findTimer = null, findCache = { items: [], memos: [] };
@@ -3482,6 +3628,8 @@ function applyProfile(p) {
   renderChips();
   if (!VIEWS.some((v) => v[0] === view)) view = "todo";
   fillCatSelect();
+  COMPANY = p?.company || null;
+  if (COMPANY) $("coTitle").textContent = `${COMPANY.icon} ${COMPANY.ledger}`;
   $("lvTitle").textContent = p?.leave?.title || "有給";
   $("lvHint").textContent = p?.leave?.hint || "";
   $("lvNote").placeholder = p?.leave?.example || "";
