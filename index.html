@@ -382,6 +382,16 @@
   .evform .two > label { min-width:0; }
   .evform input[type=date], .evform input[type=time] { -webkit-appearance:none; appearance:none; display:block; width:100%; max-width:100%; box-sizing:border-box; min-height:38px; }
   .evform input::-webkit-date-and-time-value { text-align:left; }
+  /* 日付・時刻の欄の見た目をそろえる(iPhoneでも Mac と同じ形に):右に📅🕘、空なら薄い字で「年/月/日」「--:--」 */
+  .dtw { position:relative; display:block; }
+  .dtw input { padding-right:32px !important; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font-size:16px; }
+  .dtw .ph, .dtw .ic { position:absolute; top:50%; transform:translateY(-50%); pointer-events:none; }
+  .dtw .ph { left:10px; color:var(--sub); font-size:16px; }
+  .dtw .ic { right:9px; width:18px; height:18px; color:var(--ink); }
+  .dtw .ic svg { width:18px; height:18px; display:block; }
+  .dtw:not(.empty) .ph, .dtw.empty:focus-within .ph { display:none; }
+  .dtw.empty input:not(:focus) { color:transparent; } /* 空のときは、ブラウザ自身の「yyyy/mm/dd」などを出さず薄い字だけ */
+  .dtw input::-webkit-calendar-picker-indicator { opacity:0; position:absolute; right:0; top:0; width:36px; height:100%; margin:0; padding:0; cursor:pointer; } /* Chromeの絵は隠す(押せる場所はそのまま、上に同じ絵を出す) */
   button.danger { color:var(--ng); }
   /* ☀️ 気分・棚卸し・心の天気 */
   .rates { display:flex; gap:6px; }
@@ -828,7 +838,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "83aea527083d160f8e458a18d52b8ae89f37a370";
+const BUILD = "af9ffe67b7888a0fcbcb752890ca1c9f88f38548";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -3445,11 +3455,25 @@ function openEvent(ev, day, kind = "ev") {
   $("evKind").hidden = !!ev; // 直すときは切り替えない
   areaPick($("evArea"), ev ? "" : defaultArea());
   setEvKind(ev ? "ev" : kind);
+  syncDt();
   // 直すときはキーボードを出さない(見出しに印を置く。名前の欄を押したときだけ出る)
   $("evName").autofocus = false; $("evTitle").autofocus = !!ev;
   $("evDlg").showModal();
   if (ev) { $("evTitle").focus(); }
 }
+// 日付・時刻の欄の飾り(枠の右の📅🕘と、空のときの薄い字)。値を入れたら薄い字を消す
+const DT_ICON = {
+  date: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
+  time: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+};
+for (const id of ["evDate", "evEndDate", "evStart", "evEnd"]) {
+  const inp = $(id), w = document.createElement("span");
+  w.className = "dtw";
+  inp.replaceWith(w); w.append(inp);
+  w.insertAdjacentHTML("beforeend", `<span class="ph">${inp.type === "date" ? "年/月/日" : "--:--"}</span><span class="ic">${DT_ICON[inp.type]}</span>`);
+  for (const ev of ["input", "change", "blur"]) inp.addEventListener(ev, syncDt);
+}
+function syncDt() { for (const w of document.querySelectorAll(".dtw")) w.classList.toggle("empty", !w.querySelector("input").value); }
 async function evDo(body, msg, path = "/api/calendar") {
   for (const id of ["evSave", "evDel"]) $(id).disabled = true;
   try {
