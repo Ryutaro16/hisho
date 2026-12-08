@@ -308,10 +308,15 @@
   .cal .d .e.evdone, .cal .band.evdone, .cl-evs .evdone { opacity:.38; }
   .dayev.evrow { display:flex; gap:10px; align-items:center; }
   .dayev.evrow > span { flex:1; min-width:0; }
-  .evck { width:30px; height:30px; flex:none; border-radius:50%; border:2px solid var(--sub); background:none; padding:0; font-size:16px; font-weight:700; color:#fff; line-height:1; }
+  /* 予定の完了の印:□(ToDo)と同じ大きさの真円・細い線。完了で緑の塗り+白い✓。押せる範囲は見た目より広く */
+  .evck { position:relative; width:24px; height:24px; min-height:0; min-width:0; flex:none; box-sizing:border-box; border-radius:50%; border:1.5px solid var(--sub); background:none; padding:0; margin:0 2px 0 4px; display:grid; place-items:center; color:#fff; transition:background .15s, border-color .15s; -webkit-tap-highlight-color:transparent; }
+  .evck::after { content:""; position:absolute; inset:-10px; }
+  .evck svg { width:14px; height:14px; display:block; }
+  .evck:active { transform:scale(.9); }
   .evdone .evck { background:var(--ok); border-color:var(--ok); }
   .dayev.evdone b, .dayev.evdone small { opacity:.42; }
-  .tdev .evck { width:22px; height:22px; font-size:12px; border-width:1.5px; margin-top:1px; }
+  .tdev .evck { width:20px; height:20px; margin:1px 0 0; }
+  .tdev .evck svg { width:12px; height:12px; }
   .tdev.evdone time, .tdev.evdone span { opacity:.42; }
   .dayev.task { display:flex; gap:10px; align-items:center; }
   .dayev.task input { width:22px; height:22px; flex:none; accent-color:var(--acc); }
@@ -838,7 +843,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "af9ffe67b7888a0fcbcb752890ca1c9f88f38548";
+const BUILD = "b301fe3b2061b3c590a8481019161cd82f960823";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -2865,7 +2870,7 @@ function renderToday(data, state = "") {
     const { hol, items } = todayLines(data, t), MAX = 3;
     todayItems = items.map((x) => ({ ...x, data }));
     body = hol.map((h) => `<div class="tdhol">${esc(h)}</div>`).join("") +
-      items.slice(0, MAX).map((x, i) => `<div class="tdev${x.fam ? " fam" : ""}${x.task ? " task" : ""}${x.done ? " evdone" : ""}">${x.ev ? `<button class="evck" data-ti="${i}" aria-label="${x.done ? "完了を外す" : "完了にする"}">${x.done ? "✓" : ""}</button>` : ""}<time>${x.task ? "☐" : x.tm || "終日"}</time><span>${esc(x.title)}</span></div>`).join("") +
+      items.slice(0, MAX).map((x, i) => `<div class="tdev${x.fam ? " fam" : ""}${x.task ? " task" : ""}${x.done ? " evdone" : ""}">${x.ev ? `<button class="evck" data-ti="${i}" aria-label="${x.done ? "完了を外す" : "完了にする"}">${x.done ? CHECK_SVG : ""}</button>` : ""}<time>${x.task ? "☐" : x.tm || "終日"}</time><span>${esc(x.title)}</span></div>`).join("") +
       (items.length > MAX ? `<div class="tdmore">ほか${items.length - MAX}件</div>` : "") +
       (!items.length ? `<div class="empty">今日の予定はありません</div>` : "");
     const nx = todayLines(data, tm), next = [...nx.hol, ...nx.items.map((x) => x.title)];
@@ -3399,7 +3404,7 @@ function openDay(day) {
   const evs = calData.events.filter((e) => e.date <= day && (e.end_date || e.date) >= day).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
   const tasks = dayTasks(day);
   $("dayList").innerHTML = hol.map((h) => `<div class="dayev"><b class="h">${esc(h.title)}</b><small>祝日</small></div>`).join("") +
-    (evs.length ? evs.map((e) => `<div class="dayev evrow${e.both ? " fam" : ""}${evDone(e) ? " evdone" : ""}" data-id="${esc(e.id)}"><button class="evck" aria-label="${evDone(e) ? "完了を外す" : "完了にする"}">${evDone(e) ? "✓" : ""}</button><span><b>${e.repeat ? "🔁 " : ""}${esc(e.title)}</b><small>${esc([timeText(e), e.both ? "自分・家族の両方に入っています" : e.calName && "📗" + e.calName, e.same > 1 && `同じ予定が${e.same}つ入っています(Googleカレンダーで片方を消せます)`, e.place && "📍" + e.place, e.note].filter(Boolean).join("・"))}</small></span></div>`).join("") : hol.length || tasks.length ? "" : `<div class="muted" style="padding:10px 0">予定はありません</div>`) +
+    (evs.length ? evs.map((e) => `<div class="dayev evrow${e.both ? " fam" : ""}${evDone(e) ? " evdone" : ""}" data-id="${esc(e.id)}"><button class="evck" aria-label="${evDone(e) ? "完了を外す" : "完了にする"}">${evDone(e) ? CHECK_SVG : ""}</button><span><b>${e.repeat ? "🔁 " : ""}${esc(e.title)}</b><small>${esc([timeText(e), e.both ? "自分・家族の両方に入っています" : e.calName && "📗" + e.calName, e.same > 1 && `同じ予定が${e.same}つ入っています(Googleカレンダーで片方を消せます)`, e.place && "📍" + e.place, e.note].filter(Boolean).join("・"))}</small></span></div>`).join("") : hol.length || tasks.length ? "" : `<div class="muted" style="padding:10px 0">予定はありません</div>`) +
     // アプリのToDoはホームと同じ行(文字を押すと開いて期限を動かせる・完了は□だけ)。古い控えで中身がないときは最小の形で
     tasks.filter((t) => t.todo).map((t) => rowHtml(t.it || { id: t.id, title: t.title, due: t.date, status: t.done ? "完了" : "未着手", category: "ToDo" }, "todo")).join("") +
     tasks.filter((t) => !t.todo).map((t) => `<div class="dayev task${t.done ? " done" : ""}" data-task="${esc(t.id)}"><label class="tickbox"><input type="checkbox" ${t.done ? "checked" : ""}></label><span><b>${esc(t.title)}</b><small>${"Googleのタスク" + (t.note ? "・" + esc(t.note) : "")}</small></span></div>`).join("");
@@ -3462,6 +3467,7 @@ function openEvent(ev, day, kind = "ev") {
   if (ev) { $("evTitle").focus(); }
 }
 // 日付・時刻の欄の飾り(枠の右の📅🕘と、空のときの薄い字)。値を入れたら薄い字を消す
+const CHECK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 const DT_ICON = {
   date: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
   time: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
