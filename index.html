@@ -378,6 +378,10 @@
   .evform label { display:block; font-size:13px; color:var(--sub); margin:8px 0 2px; }
   .evform .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
   .evform input { padding:7px 9px; min-width:0; }
+  /* iPhoneの日付・時刻の欄は中身の幅より狭くならず、2列だと窓の右からはみ出していた。欄の幅を列に合わせる */
+  .evform .two > label { min-width:0; }
+  .evform input[type=date], .evform input[type=time] { -webkit-appearance:none; appearance:none; display:block; width:100%; max-width:100%; box-sizing:border-box; min-height:38px; }
+  .evform input::-webkit-date-and-time-value { text-align:left; }
   button.danger { color:var(--ng); }
   /* ☀️ 気分・棚卸し・心の天気 */
   .rates { display:flex; gap:6px; }
@@ -775,7 +779,7 @@
 </dialog>
 
 <dialog id="evDlg" class="evform">
-  <h3 id="evTitle">予定</h3>
+  <h3 id="evTitle" tabindex="-1">予定</h3>
   <div class="evkind" id="evKind"><button data-k="ev">📅 予定</button><button data-k="todo">✅ ToDo</button></div>
   <label><span id="evNameLbl">予定の名前</span><input id="evName"></label>
   <div class="two"><label><span id="evDateLbl">日付</span><input type="date" id="evDate"></label><label data-ev>最終日(何日も続くとき)<input type="date" id="evEndDate"></label></div>
@@ -824,7 +828,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "7ed873234cd2981bd15977fd383d0932337fa49e";
+const BUILD = "83aea527083d160f8e458a18d52b8ae89f37a370";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -3441,7 +3445,10 @@ function openEvent(ev, day, kind = "ev") {
   $("evKind").hidden = !!ev; // 直すときは切り替えない
   areaPick($("evArea"), ev ? "" : defaultArea());
   setEvKind(ev ? "ev" : kind);
+  // 直すときはキーボードを出さない(見出しに印を置く。名前の欄を押したときだけ出る)
+  $("evName").autofocus = false; $("evTitle").autofocus = !!ev;
   $("evDlg").showModal();
+  if (ev) { $("evTitle").focus(); }
 }
 async function evDo(body, msg, path = "/api/calendar") {
   for (const id of ["evSave", "evDel"]) $(id).disabled = true;
