@@ -228,6 +228,8 @@
   .showdone input { width:18px; height:18px; }
   .lrow { display:flex; gap:10px; align-items:flex-start; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 10px; margin:5px 0; }
   .lrow input[type=checkbox] { width:24px; height:24px; flex:none; margin:1px 0 0; accent-color:var(--ok); }
+  /* □の押せる範囲を広げる(文字を押したつもりで完了になる・その逆を防ぐ) */
+  .tickbox { flex:none; display:flex; padding:8px 6px 8px 8px; margin:-8px -6px -8px -8px; cursor:pointer; }
   .lrow .tx { flex:1; min-width:0; cursor:pointer; }
   .lrow .tx small { display:block; color:var(--sub); font-size:12px; margin-top:1px; }
   .lrow.done .tx > span { text-decoration:line-through; color:var(--sub); }
@@ -243,14 +245,20 @@
   /* ToDoの先送り(開いた行だけ) */
   .lrow .snz { font-size:12px; color:var(--sub); margin-top:8px; }
   /* 4つを同じ幅で横一列に(折り返すと見た目が崩れるので、狭い画面では文字の左右の余白を詰める) */
-  .lrow .xpb.snzb { gap:5px; flex-wrap:nowrap; margin-top:2px; }
-  .lrow .xpb.snzb button { flex:1 1 0; min-width:0; white-space:nowrap; text-align:center; font-size:13px; border:1px solid var(--acc); border-radius:9px; background:var(--card); padding:5px 2px; }
-  @media (max-width:350px) { .lrow .xpb.snzb button { font-size:11px; } }
+  .lrow .xpb.snzb { gap:4px; flex-wrap:nowrap; margin-top:2px; }
+  .lrow .xpb.snzb .xsnz { flex:1 1 auto; min-width:0; white-space:nowrap; text-align:center; font-size:12px; font-weight:700; color:var(--acc); border:1px solid var(--acc); border-radius:9px; background:var(--card); padding:5px 1px; letter-spacing:-.03em; }
+  @media (max-width:350px) { .lrow .xpb.snzb .xsnz { font-size:10.5px; } }
+  /* 📅日付:透明の日付の欄をボタンに重ね、押すとiPhoneの日付を選ぶ画面が出る */
+  .lrow .xsnz.pickd { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .lrow .xsnz.pickd input { position:absolute; inset:0; width:100%; height:100%; opacity:0; border:none; padding:0; margin:0; min-height:0; }
+  .lrow .xsnz.pickd.picked input { display:none; }
+  /* カレンダーの日付の画面のToDo(ホームと同じ行) */
+  #dayList .lrow { margin:6px 0; }
   /* 押した手応え:指が触れている間は少し沈んで色が付き、押したボタンは青く塗りつぶす */
-  .lrow .xpb.snzb button { transition:background .12s, color .12s, transform .08s; -webkit-tap-highlight-color:transparent; }
-  .lrow .xpb.snzb button:active { transform:scale(.94); background:var(--acc); color:var(--acc-ink, #fff); }
-  .lrow .xpb.snzb button.picked { background:var(--acc); color:var(--acc-ink, #fff); transform:none; opacity:1; padding-left:0; padding-right:0; letter-spacing:-.03em; font-size:12px; } /* 「✓12/12」がはみ出さないよう詰める */
-  .lrow .xpb.snzb button:disabled:not(.picked) { opacity:.4; }
+  .lrow .xpb.snzb .xsnz { transition:background .12s, color .12s, transform .08s; -webkit-tap-highlight-color:transparent; }
+  .lrow .xpb.snzb .xsnz:active { transform:scale(.94); background:var(--acc); color:var(--acc-ink, #fff); }
+  .lrow .xpb.snzb .xsnz.picked { background:var(--acc); color:var(--acc-ink, #fff); transform:none; opacity:1; padding-left:0; padding-right:0; letter-spacing:-.03em; font-size:12px; } /* 「✓12/12」がはみ出さないよう詰める */
+  .lrow .xpb.snzb .xsnz:disabled:not(.picked), .lrow .xpb.snzb .xsnz.off:not(.picked) { opacity:.4; pointer-events:none; }
   .lrow .undo { flex:none; align-self:center; color:var(--acc); font-size:12px; font-weight:700; padding:10px 8px; margin:-10px -8px; cursor:pointer; }
   .lrow.over small .due { color:var(--ng); font-weight:700; }
   .group h3 small { font-weight:400; color:var(--sub); }
@@ -816,7 +824,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "8e6d49aed8bfdf8aa2f51b1358d02d7f3f9f4150";
+const BUILD = "7ed873234cd2981bd15977fd383d0932337fa49e";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -1406,6 +1414,9 @@ function savedText(r) {
 // act = { label, run } を渡すと、ボタン付きで4秒出す(先送りの「取り消す」など)
 function toast(msg, act) {
   const t = $("toast"); t.textContent = msg;
+  // 小窓を開いているときは、その中に出す(外に出すと小窓の後ろに隠れて「取り消す」が押せない)
+  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if (t.parentElement !== host) host.append(t);
   if (act) {
     const b = document.createElement("button");
     b.textContent = act.label;
@@ -1966,12 +1977,12 @@ function rowHtml(it, mode = view) {
   const sub = [it.area && areaText(it.area), it.kind, it.person && "👤" + it.person, it.due && `<span class="due">期限 ${md(it.due)}</span>`, det, mode !== "todo" && it.item_date && md(it.item_date)].filter(Boolean);
   const done = it.status === "完了" || doneWait.has(String(it.id));
   // まだのToDoだけ「期限を動かす」(期限のない行には「期限なし」を出さない)
-  const snz = op && it.category === "ToDo" && !done ? `<div class="snz">期限を動かす</div><div class="xpb snzb"><button class="xsnz" data-to="1">明日へ</button><button class="xsnz" data-to="7">来週へ</button><button class="xsnz" data-to="m">来月へ</button>${it.due ? `<button class="xsnz" data-to="">期限なし</button>` : ""}</div>` : "";
+  const snz = op && it.category === "ToDo" && !done ? `<div class="snz">期限を動かす</div><div class="xpb snzb"><button class="xsnz" data-to="1">明日へ</button><button class="xsnz" data-to="7">来週へ</button><button class="xsnz" data-to="m">来月へ</button><span class="xsnz pickd" role="button" data-to="pick">📅日付<input type="date" class="snzdate" value="${esc(it.due || todayStr())}" aria-label="期限の日付を選ぶ"></span>${it.due ? `<button class="xsnz" data-to="">期限なし</button>` : ""}</div>` : "";
   const xp = op ? `<div class="xp">${dl.length ? `<ul>${dl.map((l) => `<li>${esc(l.replace(/^[・\-*]\s*/, ""))}</li>`).join("")}</ul>` : ""}${snz}<div class="xpb"><button class="xedit">✏️ 修正する</button><button class="xcopy">📋 コピー</button><button class="xclose">▴ 閉じる</button></div></div>` : "";
   const ask = stale && !done ? `<div class="fask"><span>☆から${focusDays(it)}日・まだ今やる?</span><span class="fbtns"><button class="xrenew">続ける</button><button class="xunfocus">外す</button></span></div>` : "";
   return `<div class="lrow${done ? " done" : ""}${over ? " over" : ""}${op ? " open" : ""}${stale && !done ? " stale" : ""}" data-id="${it.id}">
     ${CHECKABLE.includes(it.category) && !done ? `<span class="star${it.focused ? " on" : ""}" role="button" aria-label="今やることに入れる">${it.focused ? "★" : "☆"}</span>` : ""}
-    ${CHECKABLE.includes(it.category) || it.category === "アイデア" ? `<input type="checkbox" ${done ? "checked" : ""} aria-label="完了">` : ""}
+    ${CHECKABLE.includes(it.category) || it.category === "アイデア" ? `<label class="tickbox"><input type="checkbox" ${done ? "checked" : ""} aria-label="完了"></label>` : ""}
     <div class="tx"><span>${esc(it.title)}</span>${sub.length ? `<small>${sub.map((x) => (x.startsWith("<") ? x : esc(x))).join("・")}</small>` : ""}${ask}${xp}</div>${doneWait.has(String(it.id)) ? `<span class="undo" role="button">もう一度押すと戻る</span>` : ""}</div>`;
 }
 // ToDo一覧の上の切り替え(すべて/勤務先ごと/仕事以外)。数はまだのToDo
@@ -2069,26 +2080,55 @@ $("askAns").addEventListener("click", (e) => {
 
 // 今いる画面(ホームか一覧)を読み直す
 // (項目を直したあとなので、ホームの📅今日も間をあけずに読み直す)
-const refreshCurrent = () => (curPage === "pageCo" ? loadCo() : curPage === "pageSearch" ? runFind() : !$("pageHome").hidden ? ((todayFetchedAt = 0), loadHome()) : loadList());
+const refreshCurrent = () => (curPage === "pageCal" ? refreshCal() : curPage === "pageCo" ? loadCo() : curPage === "pageSearch" ? runFind() : !$("pageHome").hidden ? ((todayFetchedAt = 0), loadHome()) : loadList());
 let homeCache = [];
+// カレンダーで読んだToDo(期限のあるもの)の中身。日付の画面の行を開く・直すときに使う
+const calTodoItems = () => (calData.todos || []).map((t) => t.it).filter(Boolean);
+const allItems = () => [...listItemsCache, ...homeCache, ...calTodoItems()];
+// 保存したらすぐ画面に映す(カレンダーはGoogleを読み直すのに数秒かかるので、その前に手元の控えも直しておく)
+function localPatch(id, patch) {
+  id = String(id);
+  for (const it of allItems()) if (String(it.id) === id) Object.assign(it, patch);
+  let hit = false;
+  for (const t of calData.todos || []) {
+    if (String(t.id) !== id) continue;
+    if ("due" in patch) t.date = patch.due;
+    if ("status" in patch) t.done = patch.status === "完了";
+    hit = true;
+  }
+  if (hit) calData.todos = calData.todos.filter((t) => t.date); // 期限なしにしたToDoはカレンダーから外す
+  if (hit) { const k = "hisho:cal:" + calRange().start, c = calStore.get(k); if (c) { c.todos = calData.todos; calStore.set(k, c); } }
+}
+// カレンダーの画面で直したとき:すぐ描き直し、裏でGoogleを読み直す
+function refreshCal() {
+  renderCal();
+  if ($("dayDlg").open && dayOpen) openDay(dayOpen);
+  loadCal();
+}
 // □で完了にしたら4秒は取り消し線で残し、もう一度押せば戻す(2026-11-06 案B)。
 // 記録への保存は4秒たってから(Googleのタスク・奥さんへの「済みました」もそのとき)なので、取り消せば何も送らない
 const DONE_WAIT = 4000;
 var doneWait = new Map(); // id → タイマー
 async function sendDone(id) {
   clearTimeout(doneWait.get(id)); doneWait.delete(id);
-  try { await post("/api/item", { action: "update", id, item: { status: "完了" } }); } catch (err) { alert(err.message); }
+  try { await post("/api/item", { action: "update", id, item: { status: "完了" } }); localPatch(id, { status: "完了" }); } catch (err) { alert(err.message); }
   refreshCurrent();
 }
 function undoDone(row, box) {
   const id = row.dataset.id;
   clearTimeout(doneWait.get(id)); doneWait.delete(id);
-  row.outerHTML = rowHtml(homeCache.concat(listItemsCache).find((i) => String(i.id) === id) || { id, title: row.querySelector(".tx > span").textContent, category: "ToDo" }, modeOf(row, box));
+  row.outerHTML = rowHtml(allItems().find((i) => String(i.id) === id) || { id, title: row.querySelector(".tx > span").textContent, category: "ToDo" }, modeOf(row, box));
 }
 // アプリを閉じる・ほかのアプリへ移るときは、待たずに保存する
 document.addEventListener("visibilitychange", () => { if (document.hidden) for (const id of [...doneWait.keys()]) sendDone(id); });
-for (const box of ["list", "home"]) {
+for (const box of ["list", "home", "dayList"]) {
   $(box).addEventListener("change", async (e) => {
+    // 📅日付で日を選んだ → その日に動かす
+    if (e.target.classList.contains("snzdate")) {
+      const it = allItems().find((i) => String(i.id) === e.target.closest(".lrow").dataset.id), v = e.target.value;
+      if (it && v && v !== (it.due || "")) snooze(it, "d:" + v, e.target.closest(".xsnz"));
+      return;
+    }
     const row = e.target.closest(".lrow");
     if (!row || e.target.type !== "checkbox") return;
     const id = row.dataset.id;
@@ -2103,6 +2143,7 @@ for (const box of ["list", "home"]) {
     }
     try {
       await post("/api/item", { action: "update", id, item: { status: "未着手" } });
+      localPatch(id, { status: "未着手" });
       refreshCurrent();
     } catch (err) { e.target.checked = !e.target.checked; alert(err.message); }
   });
@@ -2122,15 +2163,19 @@ for (const box of ["list", "home"]) {
     const star = e.target.closest(".star");
     if (star) {
       const on = !star.classList.contains("on");
-      try { await post("/api/item", { action: "focus", id: star.closest(".lrow").dataset.id, on }); toast(on ? "今やることに入れました" : "今やることから外しました"); refreshCurrent(); }
+      try { await post("/api/item", { action: "focus", id: star.closest(".lrow").dataset.id, on }); localPatch(star.closest(".lrow").dataset.id, { focused: on ? 1 : 0, focused_at: on ? new Date().toISOString() : null }); toast(on ? "今やることに入れました" : "今やることから外しました"); refreshCurrent(); }
       catch (err) { alert(err.message); }
       return;
     }
     const tx = e.target.closest(".tx");
     if (!tx) return;
-    const row = tx.closest(".lrow"), id = row.dataset.id, it = [...listItemsCache, ...homeCache].find((i) => String(i.id) === id);
-    if (e.target.closest(".xedit")) return openItem(it);
+    const row = tx.closest(".lrow"), id = row.dataset.id, it = allItems().find((i) => String(i.id) === id);
+    if (e.target.closest(".xedit")) return it ? openItem(it) : toast("読み込み中です。少し待ってからもう一度");
     const sz = e.target.closest(".xsnz");
+    if (sz && sz.dataset.to === "pick") { // 透明の日付の欄を押している。iPhone以外(Macなど)は日付の画面を開く
+      if (!/iPhone|iPad/.test(navigator.userAgent)) try { sz.querySelector("input").showPicker(); } catch {}
+      return;
+    }
     if (sz) return it && !sz.disabled && snooze(it, sz.dataset.to, sz);
     const cp = e.target.closest(".xcopy");
     if (cp) { // 題とくわしく(・の箇条書き)をコピー
@@ -2152,25 +2197,26 @@ function addMonth(today) {
   const t = new Date(y, m, Math.min(d, last));
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
-const snoozeDue = (to, today = todayStr()) => (to === "" ? "" : to === "m" ? addMonth(today) : addDays(today, Number(to)));
+const snoozeDue = (to, today = todayStr()) => (to === "" ? "" : to.startsWith("d:") ? to.slice(2) : to === "m" ? addMonth(today) : addDays(today, Number(to)));
 async function snooze(it, to, btn) {
   const prev = it.due || "", due = snoozeDue(to);
   // 押した手応え:押したボタンを青く塗って「✓ 11/19」に変え、少し見せてから行を動かす(すぐ動くと行が消えたように見えるため)。
   // 保存中は同じ行のボタンを押せなくして二重に動かさない
-  const btns = btn ? [...btn.parentElement.querySelectorAll(".xsnz")] : [], label = btn?.textContent;
-  if (btn) { btns.forEach((b) => (b.disabled = true)); btn.classList.add("picked"); btn.textContent = due ? `✓${md(due).replace(/\(.\)$/, "")}` : "✓なし"; } // ボタンの幅に収まるよう短く
+  const btns = btn ? [...btn.parentElement.querySelectorAll(".xsnz")] : [], label = btn?.innerHTML;
+  if (btn) { btns.forEach((b) => { b.disabled = true; b.classList.add("off"); }); btn.classList.add("picked"); btn.textContent = due ? `✓${md(due).replace(/\(.\)$/, "")}` : "✓なし"; } // ボタンの幅に収まるよう短く
   const shown = new Promise((r) => setTimeout(r, 700));
   try {
     const r = await post("/api/item", { action: "update", id: it.id, item: { due } });
     await shown;
     openRows.delete(String(it.id)); // 期限が変わると別の区切りへ移るので、開いたままにしない
+    localPatch(it.id, { due });
     refreshCurrent();
     toast(due ? `${md(due)}に動かしました` : "期限なしにしました", { label: "取り消す", run: async () => {
-      try { await post("/api/item", { action: "update", id: it.id, item: { due: prev } }); toast("元に戻しました"); refreshCurrent(); } catch (e) { alert(e.message); }
+      try { await post("/api/item", { action: "update", id: it.id, item: { due: prev } }); localPatch(it.id, { due: prev }); toast("元に戻しました"); refreshCurrent(); } catch (e) { alert(e.message); }
     } });
     if (r.warn) alert(r.warn); // Googleのタスクに入らなかったとき
   } catch (e) {
-    if (btn) { btns.forEach((b) => (b.disabled = false)); btn.classList.remove("picked"); btn.textContent = label; } // 保存できなければ元の見た目に戻す
+    if (btn) { btns.forEach((b) => { b.disabled = false; b.classList.remove("off"); }); btn.classList.remove("picked"); btn.innerHTML = label; } // 保存できなければ元の見た目に戻す
     alert(e.message);
   }
 }
@@ -2258,6 +2304,7 @@ $("itSave").onclick = async () => {
     const r = await post("/api/item", itEditing ? { action: "update", id: itEditing.id, item } : { action: "add", item });
     // 次にやること → 会社のToDo
     if (next) await post("/api/item", { action: "add", item: { category: "ToDo", title: next, due: $("itNextDue").value, area: COMPANY.area || "" } });
+    if (itEditing) localPatch(itEditing.id, item);
     $("itemDlg").close(); toast(itEditing ? "直しました" : "追加しました"); refreshCurrent();
     if (r.warn) alert(r.warn); // Googleのタスクに入らなかったとき
   } catch (e) { alert(e.message); }
@@ -2269,7 +2316,7 @@ $("itStow").onclick = async () => {
 };
 $("itDel").onclick = async () => {
   if (!confirm(`「${itEditing.title}」を削除します。(30日間は⚙設定のゴミ箱から戻せます)`)) return;
-  try { await post("/api/item", { action: "delete", id: itEditing.id }); $("itemDlg").close(); toast("削除しました"); refreshCurrent(); } catch (e) { alert(e.message); }
+  try { await post("/api/item", { action: "delete", id: itEditing.id }); localPatch(itEditing.id, { due: "" }); $("itemDlg").close(); toast("削除しました"); refreshCurrent(); } catch (e) { alert(e.message); }
 };
 // 📝 話したメモの一覧(月ごと)と中身
 let memoTimer = null;
@@ -3052,11 +3099,11 @@ async function fetchCal(month) {
   data.work = work.overrides || {};
   // ToDo と Googleのタスクは同じもの。Googleに入れたToDo(gcal_id「task:リスト:タスク」)は、Googleのタスクの方を出さない(二重にしない)。
   // Googleの側で完了にした・戻したときは、ToDoもそろえる。ToDoを読めなかったときは控えの分を使う
-  data.todos = todo.items ? todo.items.filter((i) => i.due && i.due >= from && i.due <= end).map((i) => ({ id: i.id, title: i.title, date: i.due, done: i.status === "完了", gtask: /^task:[^:]+:(.+)$/.exec(i.gcal_id || "")?.[1] })) : calStore.get(key)?.todos || [];
+  data.todos = todo.items ? todo.items.filter((i) => i.due && i.due >= from && i.due <= end).map((i) => ({ id: i.id, title: i.title, date: i.due, done: i.status === "完了", gtask: /^task:[^:]+:(.+)$/.exec(i.gcal_id || "")?.[1], it: i })) : calStore.get(key)?.todos || [];
   const linked = new Set(data.todos.map((t) => t.gtask).filter(Boolean));
   for (const t of data.todos) {
     const g = (data.tasks || []).find((x) => x.id === t.gtask);
-    if (g && g.done !== t.done) { t.done = g.done; post("/api/item", { action: "update", id: t.id, item: { status: g.done ? "完了" : "未着手" } }).catch(() => {}); }
+    if (g && g.done !== t.done) { t.done = g.done; t.it.status = g.done ? "完了" : "未着手"; post("/api/item", { action: "update", id: t.id, item: { status: g.done ? "完了" : "未着手" } }).catch(() => {}); }
   }
   data.tasks = (data.tasks || []).filter((x) => !linked.has(x.id));
   calStore.set(key, data);
@@ -3339,7 +3386,9 @@ function openDay(day) {
   const tasks = dayTasks(day);
   $("dayList").innerHTML = hol.map((h) => `<div class="dayev"><b class="h">${esc(h.title)}</b><small>祝日</small></div>`).join("") +
     (evs.length ? evs.map((e) => `<div class="dayev evrow${e.both ? " fam" : ""}${evDone(e) ? " evdone" : ""}" data-id="${esc(e.id)}"><button class="evck" aria-label="${evDone(e) ? "完了を外す" : "完了にする"}">${evDone(e) ? "✓" : ""}</button><span><b>${e.repeat ? "🔁 " : ""}${esc(e.title)}</b><small>${esc([timeText(e), e.both ? "自分・家族の両方に入っています" : e.calName && "📗" + e.calName, e.same > 1 && `同じ予定が${e.same}つ入っています(Googleカレンダーで片方を消せます)`, e.place && "📍" + e.place, e.note].filter(Boolean).join("・"))}</small></span></div>`).join("") : hol.length || tasks.length ? "" : `<div class="muted" style="padding:10px 0">予定はありません</div>`) +
-    tasks.map((t) => `<label class="dayev task${t.todo ? " todo" : ""}${t.done ? " done" : ""}" data-task="${esc(t.id)}"${t.todo ? " data-todo" : ""}><input type="checkbox" ${t.done ? "checked" : ""}><span><b>${esc(t.title)}</b><small>${t.todo ? (t.gtask ? "ToDo(Googleのタスクにも入っています)" : "ToDo") : "Googleのタスク" + (t.note ? "・" + esc(t.note) : "")}</small></span></label>`).join("");
+    // アプリのToDoはホームと同じ行(文字を押すと開いて期限を動かせる・完了は□だけ)。古い控えで中身がないときは最小の形で
+    tasks.filter((t) => t.todo).map((t) => rowHtml(t.it || { id: t.id, title: t.title, due: t.date, status: t.done ? "完了" : "未着手", category: "ToDo" }, "todo")).join("") +
+    tasks.filter((t) => !t.todo).map((t) => `<div class="dayev task${t.done ? " done" : ""}" data-task="${esc(t.id)}"><label class="tickbox"><input type="checkbox" ${t.done ? "checked" : ""}></label><span><b>${esc(t.title)}</b><small>${"Googleのタスク" + (t.note ? "・" + esc(t.note) : "")}</small></span></div>`).join("");
   if (!$("dayDlg").open) $("dayDlg").showModal();
 }
 $("calGrid").addEventListener("click", (e) => { const c = e.target.closest(".d"); if (c) openDay(c.dataset.day); });
@@ -3351,11 +3400,9 @@ $("dayList").addEventListener("click", (e) => {
 $("dayList").addEventListener("change", async (e) => {
   const row = e.target.closest(".dayev.task");
   if (!row) return;
-  const todo = row.hasAttribute("data-todo");
-  const t = (todo ? calData.todos : calData.tasks || []).find((x) => String(x.id) === row.dataset.task);
+  const t = (calData.tasks || []).find((x) => String(x.id) === row.dataset.task);
   try {
-    if (todo) await post("/api/item", { action: "update", id: t.id, item: { status: e.target.checked ? "完了" : "未着手" } });
-    else await post("/api/calendar", { action: "task", id: t.id, listId: t.listId, done: e.target.checked });
+    await post("/api/calendar", { action: "task", id: t.id, listId: t.listId, done: e.target.checked });
     t.done = e.target.checked; renderCal(); openDay(dayOpen); toast(t.done ? "完了にしました" : "未完了に戻しました");
   } catch (err) { e.target.checked = !e.target.checked; alert(err.message); }
 });
