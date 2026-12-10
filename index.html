@@ -87,6 +87,11 @@
   .it.off .f { opacity:.4; }
   .it .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; margin-top:6px; }
   .it .grid input, .it .grid select { min-width:0; max-width:100%; }
+  /* iPhoneの日付・時刻の欄が右にはみ出さないよう、列の幅に合わせる */
+  .it .grid > label { min-width:0; }
+  .it .grid input[type=date], .it .grid input[type=time] { -webkit-appearance:none; appearance:none; display:block; width:100%; box-sizing:border-box; min-height:38px; }
+  .it .grid input::-webkit-date-and-time-value { text-align:left; }
+  .it .areapick { margin-top:2px; }
   .it .grid .wide { grid-column:1 / -1; }
   .it label { display:block; font-size:12px; color:var(--sub); }
   details.fix summary { font-size:13px; color:var(--acc); cursor:pointer; margin-top:4px; }
@@ -96,6 +101,11 @@
   .pills { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
   .pill { font-size:12px; padding:1px 8px; border-radius:10px; background:#eef2f6; color:var(--sub); }
   .pill.warn { background:#ffd84a; color:#1f2933; }
+  /* 仕分けの札:押すと「分野・期限を直す」が開く */
+  .pills.tap { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .pills.tap .pill { border:1px solid transparent; }
+  .pills.tap:active .pill { border-color:var(--acc); }
+  .pills.tap .pen { font-size:12px; color:var(--acc); align-self:center; padding:0 2px; }
   details.memo summary { cursor:pointer; font-weight:700; font-size:15px; }
   details.memo[open] summary { margin-bottom:6px; }
   /* 本文:推測した言葉に色を付けられるよう、textarea ではなく直接書ける欄にする */
@@ -849,7 +859,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "75912e1f7d4b42d9f9ec67f1e4fe67348e6f2ca7";
+const BUILD = "7c49c8fe0f29536b402548ccd376101225fb07d4";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -1104,13 +1114,14 @@ function renderItems(items) {
       <input type="checkbox" data-k="on" ${it.on ? "checked" : ""} aria-label="保存する">
       <div class="f">
         <input data-k="title" value="${esc(it.title)}" aria-label="項目">
-        <div class="pills">${[(ICON[it.category] || "") + " " + it.category, it.area, it.kind, it.person && "👤" + it.person, it.due && "期限 " + md(it.due)].filter(Boolean).map((p) => `<span class="pill">${esc(p)}</span>`).join("")}</div>
+        <div class="pills tap" role="button" aria-label="分野・期限を直す">${[(ICON[it.category] || "") + " " + it.category, it.area && areaText(it.area), it.kind, it.person && "👤" + it.person, it.due && "期限 " + md(it.due)].filter(Boolean).map((p) => `<span class="pill">${esc(p)}</span>`).join("")}<span class="pen">✎</span></div>
         ${it.detail ? bulletHtml(it.detail) : ""}
         <details class="fix" ${open.has(i) ? "open" : ""}>
           <summary>分野・期限を直す</summary>
           <div class="grid">
             <label>分野<select data-k="category">${CATEGORIES.map((c) => `<option ${c === it.category ? "selected" : ""}>${c}</option>`).join("")}</select></label>
             <label>期限<input type="date" data-k="due" value="${esc(it.due)}"></label>
+            ${AREAS.length && ["ToDo", "アイデア"].includes(it.category) ? `<div class="wide"><label>仕事などの分野(押さなければ分野なし)</label><div class="areapick">${AREAS.map((a) => `<button type="button" data-v="${esc(a.v)}" class="${a.v === it.area ? "on" : ""}">${a.icon} ${esc(a.label)}</button>`).join("")}</div></div>` : ""}
             <label class="wide">くわしく(1行に1つ)<textarea data-k="detail" rows="3">${esc(it.detail)}</textarea></label>
           </div>
         </details>
@@ -1134,6 +1145,16 @@ function bindRows(boxId, key, rerender) {
 }
 bindRows("events", "events", renderEvents);
 bindRows("items", "items", renderItems);
+// 札を押すと「分野・期限を直す」を開く・閉じる。分野のボタンは、押したらその場で書きかけに入れる(もう一度押すと外す)
+$("items").addEventListener("click", (e) => {
+  const row = e.target.closest(".it"); if (!row || !draft.memo) return;
+  if (e.target.closest(".pills.tap")) { const d = row.querySelector("details.fix"); d.open = !d.open; return; }
+  const b = e.target.closest(".areapick button"); if (!b) return;
+  e.stopPropagation();
+  const obj = draft.memo.items[row.dataset.i];
+  obj.area = obj.area === b.dataset.v ? "" : b.dataset.v;
+  saveDraft(); renderItems(draft.memo.items);
+});
 
 function fillForm(m) {
   $("title").value = m.title; $("tags").value = m.tags.join("、");
