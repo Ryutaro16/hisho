@@ -173,6 +173,10 @@
   #memoDlg .row-btns { gap:6px; flex-wrap:nowrap; } #memoDlg .row-btns button { flex:1 1 auto; padding:10px 6px; white-space:nowrap; }
   .star { font-size:20px; color:#c8ced4; flex:none; cursor:pointer; line-height:1.1; user-select:none; }
   .star.on { color:#f0b429; }
+  /* 追加・直す窓の「☆ 今やることに入れる」(押すと★・金色) */
+  .focuspick { display:block; width:100%; min-height:42px; margin:8px 0 4px; border-radius:10px; font-size:15px; text-align:center; }
+  .focuspick.on { background:#fff4cc; border-color:#f0b429; color:#7a5a00; font-weight:700; }
+  @media (prefers-color-scheme: dark) { .focuspick.on { background:#3a3220; color:#ffd84a; } }
   .back { font-size:17px; color:var(--acc); padding:6px 0; }
   .mgroup { font-size:13px; color:var(--sub); font-weight:700; margin:12px 2px 4px; }
   .wg.fam { border:2px solid #e86a92; background:#fff5f8; }
@@ -797,6 +801,7 @@
   <div class="qkcats" id="qkCats"><button data-c="ToDo" data-n="ToDo">✅ ToDo</button><button data-c="買い物・欲しいもの" data-kind="買う" data-n="買い物">🛒 買い物</button><button data-c="覚えておくこと" data-n="覚えておくこと">🧠 覚えておく</button><button data-c="アイデア" data-n="アイデア">💡 アイデア</button></div>
   <label>期限(✅ ToDo・🛒 買い物のときだけ付きます)</label>
   <div class="qkdue" id="qkDue"><button data-d="">なし</button><button data-d="0">今日</button><button data-d="1">明日</button><button data-d="pick">日付…</button><input type="date" id="qkDate" hidden></div>
+  <button type="button" class="focuspick" id="qkFocus">☆ 今やることに入れる(✅ ToDo・🛒 買い物のとき)</button>
   <div class="row-btns"><button id="qkClose">閉じる</button></div>
   <div class="muted">AIは使いません(0円)。長い話は 🎤話す で</div>
 </dialog>
@@ -817,6 +822,7 @@
   <div class="two" data-ev><label>開始(空なら終日)<input type="time" id="evStart"></label><label>終了<input type="time" id="evEnd"></label></div>
   <label data-ev>場所<input id="evPlace"></label>
   <div id="evAreaRow" hidden><div class="arealbl">分野(押さなければ分野なし)</div><div class="areapick" id="evArea"></div></div>
+  <button type="button" class="focuspick" id="evFocus" hidden>☆ 今やることに入れる</button>
   <label>メモ<input id="evNote"></label>
   <label id="evRepeatRow">くり返し<select id="evRepeat"><option value="">しない</option><option value="weekly">毎週(同じ曜日)</option><option value="monthly">毎月(同じ日)</option><option value="yearly">毎年(同じ月日)</option></select></label>
   <div class="muted" id="evRepeatNote" hidden>くり返しの予定です。直す・消すは、Googleカレンダーのアプリで行ってください(1回だけか、全部かを選べるため)。</div>
@@ -829,6 +835,7 @@
   <label>項目<input id="itName"></label>
   <div class="two"><label>分野<select id="itCat"></select></label><label>期限<input type="date" id="itDue"></label></div>
   <div id="itAreaRow" hidden><div class="arealbl">分野(ToDo・アイデア)</div><div class="areapick" id="itArea"></div></div>
+  <button type="button" class="focuspick" id="itFocus" hidden>☆ 今やることに入れる</button>
   <div id="coRow" hidden>
     <label>手続きをした日<input type="date" id="itDate"></label>
     <div class="arealbl">種類</div><div class="kindpick" id="itKind"></div>
@@ -859,7 +866,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "7c49c8fe0f29536b402548ccd376101225fb07d4";
+const BUILD = "5d9e37c37a37fb44ad21108d07a1d0f160438da7";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -2020,6 +2027,16 @@ const VIEWS = [
 ];
 // チェックで完了にできる分野
 const CHECKABLE = ["ToDo", "人・約束", "学び", "買い物・欲しいもの"];
+// 追加・直す窓の「☆ 今やることに入れる」ボタン。押すたびに ☆⇔★
+const FOCUS_LBL = { qkFocus: "今やることに入れる(✅ ToDo・🛒 買い物のとき)", evFocus: "今やることに入れる", itFocus: "今やることに入れる" };
+function setFocusPick(id, on) { const b = $(id); b.classList.toggle("on", !!on); b.textContent = (on ? "★ " : "☆ ") + FOCUS_LBL[id]; }
+const focusPicked = (id) => !$(id).hidden && $(id).classList.contains("on");
+for (const id of Object.keys(FOCUS_LBL)) $(id).addEventListener("click", () => setFocusPick(id, !$(id).classList.contains("on")));
+// 足した項目(または直した項目)に☆を付ける/外す。失敗しても項目は残るので、知らせるだけ
+async function applyFocus(id, on) {
+  if (!id) return;
+  try { await post("/api/item", { action: "focus", id, on }); } catch (e) { alert("項目は保存しましたが、今やることに入れられませんでした:" + e.message); }
+}
 let view = store.get("hisho:view") || "todo", listItemsCache = [];
 const renderChips = () => ($("chips").innerHTML = VIEWS.map(([k, label]) => `<button data-v="${k}">${label}</button>`).join(""));
 renderChips();
@@ -2324,6 +2341,7 @@ function openItem(it, defCat) {
   $("itNext").value = ""; $("itNextDue").value = ""; itCoShow();
   $("itDue").value = it?.due || ""; $("itPerson").value = it?.person || ""; $("itDetail").value = it?.detail || "";
   areaPick($("itArea"), it ? it.area || "" : defaultArea()); itAreaShow();
+  setFocusPick("itFocus", !!it?.focused); itFocusShow();
   $("itDel").hidden = !it;
   $("itStow").hidden = !it || it.category !== "覚えておくこと";
   $("itStow").textContent = it?.status === "完了" ? "↩ 戻す" : "📦 しまう";
@@ -2334,7 +2352,7 @@ function openItem(it, defCat) {
   $("itemDlg").showModal();
 }
 let itSnap = "";
-const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail", "itDate", "itAmount", "itNext", "itNextDue"].map((k) => $(k).value).join("\n") + "\n" + $("itArea").dataset.v + "\n" + $("itKind").dataset.v;
+const itFields = () => ["itName", "itCat", "itDue", "itPerson", "itDetail", "itDate", "itAmount", "itNext", "itNextDue"].map((k) => $(k).value).join("\n") + "\n" + $("itArea").dataset.v + "\n" + $("itKind").dataset.v + "\n" + $("itFocus").classList.contains("on");
 // 🏢 会社の記録のとき:手続きをした日・種類・金額・次にやること を出し、期限・相手は隠す
 let COMPANY = null;
 const isCo = (c) => !!COMPANY && c === COMPANY.category;
@@ -2350,7 +2368,9 @@ function kindPick(v) {
 }
 $("itKind").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) kindPick(b.dataset.k === $("itKind").dataset.v ? "" : b.dataset.k); });
 const itAreaShow = () => { $("itAreaRow").hidden = !AREAS.length || !["ToDo", "アイデア"].includes($("itCat").value); };
-$("itCat").addEventListener("change", () => { itAreaShow(); itCoShow(); });
+// ☆は ToDo・人・約束・学び・買い物 のときだけ(完了したものには出さない)
+const itFocusShow = () => { $("itFocus").hidden = !CHECKABLE.includes($("itCat").value) || itEditing?.status === "完了"; };
+$("itCat").addEventListener("change", () => { itAreaShow(); itCoShow(); itFocusShow(); });
 // 外側を押すと閉じる。書き換えている途中なら確かめる
 $("itemDlg").addEventListener("click", (e) => {
   if (e.target !== $("itemDlg")) return;
@@ -2374,7 +2394,10 @@ $("itSave").onclick = async () => {
     const r = await post("/api/item", itEditing ? { action: "update", id: itEditing.id, item } : { action: "add", item });
     // 次にやること → 会社のToDo
     if (next) await post("/api/item", { action: "add", item: { category: "ToDo", title: next, due: $("itNextDue").value, area: COMPANY.area || "" } });
-    if (itEditing) localPatch(itEditing.id, item);
+    // ☆:追加なら付けたときだけ、直すなら変えたときだけ送る(分野を☆のない分野に変えたら外す)
+    const was = !!itEditing?.focused, star = $("itFocus").hidden ? (itEditing?.status === "完了" ? was : false) : $("itFocus").classList.contains("on");
+    if (itEditing ? star !== was : star) await applyFocus(itEditing ? itEditing.id : r.item?.id, star);
+    if (itEditing) localPatch(itEditing.id, { ...item, ...(star !== was ? { focused: star ? 1 : 0, focused_at: star ? new Date().toISOString() : null } : {}) });
     $("itemDlg").close(); toast(itEditing ? "直しました" : "追加しました"); refreshCurrent();
     if (r.warn) alert(r.warn); // Googleのタスクに入らなかったとき
   } catch (e) { alert(e.message); }
@@ -2958,7 +2981,7 @@ function setQkDue(v) {
   if (v === "pick") { if (!$("qkDate").value) $("qkDate").value = addDays(todayStr(), 1); try { $("qkDate").showPicker?.(); } catch {} }
 }
 const qkDueValue = () => (qkDue === "pick" ? $("qkDate").value : qkDue === "" ? "" : addDays(todayStr(), Number(qkDue)));
-$("quickFab").onclick = () => { $("qkText").value = ""; $("qkDate").value = ""; setQkDue(""); $("quickDlg").showModal(); $("qkText").focus(); };
+$("quickFab").onclick = () => { $("qkText").value = ""; $("qkDate").value = ""; setQkDue(""); setFocusPick("qkFocus", false); $("quickDlg").showModal(); $("qkText").focus(); };
 $("qkClose").onclick = () => $("quickDlg").close();
 $("qkDue").addEventListener("click", (e) => { const b = e.target.closest("button[data-d]"); if (b) setQkDue(b.dataset.d); });
 $("qkCats").addEventListener("click", async (e) => {
@@ -2973,7 +2996,9 @@ $("qkCats").addEventListener("click", async (e) => {
   for (const x of btns) x.disabled = true;
   try {
     const r = await post("/api/item", { action: "add", item });
-    $("quickDlg").close(); toast(`${b.dataset.n}に追加しました`); refreshCurrent();
+    const star = CHECKABLE.includes(item.category) && focusPicked("qkFocus");
+    if (star) await applyFocus(r.item?.id, true);
+    $("quickDlg").close(); toast(`${b.dataset.n}に追加しました${star ? "(⭐今やることにも)" : ""}`); refreshCurrent();
     if (r.warn) alert(r.warn); // Googleのタスクに入らなかったとき
   } catch (err) { alert(err.message); }
   finally { for (const x of btns) x.disabled = false; }
@@ -3490,6 +3515,7 @@ function setEvKind(k) {
   for (const b of $("evKind").children) b.classList.toggle("on", b.dataset.k === k);
   for (const el of $("evDlg").querySelectorAll("[data-ev]")) el.hidden = todo;
   $("evAreaRow").hidden = !todo || !AREAS.length;
+  $("evFocus").hidden = !todo;
   $("evRepeatRow").hidden = todo || !!evEditing;
   $("evTitle").textContent = evEditing ? "予定を直す" : todo ? "ToDoを追加" : "予定を追加";
   $("evNameLbl").textContent = todo ? "ToDoの名前" : "予定の名前";
@@ -3510,6 +3536,7 @@ function openEvent(ev, day, kind = "ev") {
   $("evRepeatNote").hidden = !rep; $("evSave").hidden = rep; $("evDel").hidden = !ev || rep;
   $("evKind").hidden = !!ev; // 直すときは切り替えない
   areaPick($("evArea"), ev ? "" : defaultArea());
+  setFocusPick("evFocus", false);
   setEvKind(ev ? "ev" : kind);
   syncDt();
   // 直すときはキーボードを出さない(見出しに印を置く。名前の欄を押したときだけ出る)
@@ -3531,10 +3558,11 @@ for (const id of ["evDate", "evEndDate", "evStart", "evEnd"]) {
   for (const ev of ["input", "change", "blur"]) inp.addEventListener(ev, syncDt);
 }
 function syncDt() { for (const w of document.querySelectorAll(".dtw")) w.classList.toggle("empty", !w.querySelector("input").value); }
-async function evDo(body, msg, path = "/api/calendar") {
+async function evDo(body, msg, path = "/api/calendar", after = null) {
   for (const id of ["evSave", "evDel"]) $(id).disabled = true;
   try {
     const r = await post(path, body);
+    if (after) await after(r);
     $("evDlg").close(); toast(msg);
     if (r.warn) alert(r.warn); // ToDoがGoogleのタスクに入らなかったとき
     await loadCal();
@@ -3546,7 +3574,8 @@ $("evSave").onclick = () => {
   if (evKind === "todo") {
     const item = { title: $("evName").value.trim(), category: "ToDo", due: $("evDate").value, detail: $("evNote").value.trim(), area: $("evArea").dataset.v || "" };
     if (!item.title) { alert("ToDoの名前を入れてください"); return; }
-    evDo({ action: "add", item }, item.due ? "ToDoに入れました" : "ToDoに入れました(期限なし)", "/api/item");
+    const star = focusPicked("evFocus");
+    evDo({ action: "add", item }, (item.due ? "ToDoに入れました" : "ToDoに入れました(期限なし)") + (star ? "(⭐今やることにも)" : ""), "/api/item", star ? (r) => applyFocus(r.item?.id, true) : null);
     return;
   }
   const event = { title: $("evName").value.trim(), date: $("evDate").value, end_date: $("evEndDate").value, start: $("evStart").value, end: $("evEnd").value, place: $("evPlace").value.trim(), note: $("evNote").value.trim(), repeat: evEditing ? "" : $("evRepeat").value };
