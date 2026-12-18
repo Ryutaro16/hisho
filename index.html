@@ -369,6 +369,7 @@
   .leaveleft { text-align:center; padding:6px 0 2px; } .leaveleft b { font-size:44px; } .leaveleft small { display:block; color:var(--sub); font-size:13px; }
   .lvrow { display:flex; gap:8px; align-items:center; padding:9px 0; border-top:1px solid var(--line); font-size:15px; } .lvrow:first-child { border-top:none; }
   .lvrow .m { width:72px; flex:none; font-weight:700; } .lvrow .k { flex:1; } .lvrow .k small { display:block; color:var(--sub); font-size:12px; }
+  .lvrow small.wd { color:#2e8b57; font-weight:600; } .lvrow small.wd span { color:var(--sub); font-weight:400; font-size:11px; }
   .lvrow .l { color:var(--sub); font-size:13px; white-space:nowrap; } .lvrow .add { color:#2e8b57; } .lvrow button { min-height:30px; padding:2px 8px; font-size:13px; }
   .lvform { display:grid; grid-template-columns:auto 1fr; gap:8px 10px; align-items:center; } .lvform label { font-size:14px; color:var(--sub); }
   .leavedue { display:block; width:100%; text-align:left; background:#fff4e5; border:2px solid #f0b429; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:15px; color:var(--ink); }
@@ -866,7 +867,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "5d9e37c37a37fb44ad21108d07a1d0f160438da7";
+const BUILD = "8b77bdf3dd1aa6ffef3bb35793f85deacc890aac";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -3301,10 +3302,44 @@ function leaveDueNow() {
   const t = todayStr();
   return leaveData && leaveData.rows.length && +t.slice(8, 10) >= 19 && !leaveData.rows.some((r) => r.kind === "消化" && r.month === t.slice(0, 7));
 }
+// 有給の各月(消化の行)に、その勤務先の勤務日数を出す。数え方はカレンダーの下と同じ(workOf)。
+// 勤務先は、有給の見出し(個人の設定)に入っている勤務先の名前で決める。記録のある月の分のカレンダーを1回で読み、控えておく
+let leaveWork = store.get("hisho:leaveWork") || {};
+const leavePlace = () => Object.keys(WORK).find((k) => (PROFILE?.leave?.title || "").includes(k)) || "";
+function leaveRange(mon, close) {
+  const [y, m] = mon.split("-").map(Number);
+  return { from: ymd(new Date(y, m - 2, close + 1)), to: ymd(new Date(y, m - 1, close)) };
+}
+async function loadLeaveWork() {
+  const k = leavePlace();
+  if (!k || !leaveData?.rows.length) return;
+  const months = [...new Set(leaveData.rows.filter((r) => r.kind === "消化").map((r) => r.month))].sort();
+  if (!months.length) return;
+  const start = leaveRange(months[0], WORK[k].close).from, end = leaveRange(months.at(-1), WORK[k].close).to;
+  try {
+    const [data, work] = await Promise.all([post("/api/calendar", { action: "list", start, end }), post("/api/work", { start, end }).catch(() => ({ overrides: {} }))]);
+    data.work = work.overrides || {};
+    const today = todayStr(), out = {};
+    for (const mon of months) {
+      const { from, to } = leaveRange(mon, WORK[k].close);
+      let cnt = 0, done = 0;
+      for (let d = from; d <= to; d = addDays(d, 1)) if (workOf(d, data).place === k) { cnt++; if (d <= today) done++; }
+      out[mon] = { cnt, done, from, to };
+    }
+    leaveWork = out; store.set("hisho:leaveWork", out); renderLeave();
+  } catch { /* 読めなければ控えのまま */ }
+}
+function leaveWorkHtml(r) {
+  const w = r.kind === "消化" && leaveWork[r.month];
+  if (!w) return "";
+  const sd = (s) => `${+s.slice(5, 7)}/${+s.slice(8)}`, now = w.from <= todayStr() && todayStr() <= w.to;
+  return `<small class="wd">勤務 ${w.cnt}日${r.days ? `＋有給 ${fmtDays(r.days)}日` : ""}${now ? `(今日まで${w.done}日)` : ""} <span>${sd(w.from)}〜${sd(w.to)}</span></small>`;
+}
 async function loadLeave(q = {}) {
   try {
     leaveData = await post("/api/leave", q);
     store.set("hisho:leave", leaveData);
+    loadLeaveWork();
   } catch (e) {
     leaveData = leaveData || store.get("hisho:leave");
     $("lvMsg").textContent = e.message;
@@ -3317,7 +3352,7 @@ function renderLeave() {
   if (!$("lvMonth").value) $("lvMonth").value = todayStr().slice(0, 7);
   const rows = [...leaveData.rows].reverse();
   $("lvList").innerHTML = rows.length ? rows.map((r) => `<div class="lvrow"><span class="m">${r.month.slice(0, 4)}年<br>${ymOf(r.month)}</span>` +
-    `<span class="k ${r.kind === "付与" ? "add" : ""}">${r.kind === "付与" ? `＋${fmtDays(r.days)}日 付与` : r.days ? `${fmtDays(r.days)}日 消化` : "消化なし"}${r.note ? `<small>${esc(r.note)}</small>` : ""}</span>` +
+    `<span class="k ${r.kind === "付与" ? "add" : ""}">${r.kind === "付与" ? `＋${fmtDays(r.days)}日 付与` : r.days ? `${fmtDays(r.days)}日 消化` : "消化なし"}${r.note ? `<small>${esc(r.note)}</small>` : ""}${leaveWorkHtml(r)}</span>` +
     `<span class="l">残り${fmtDays(r.left)}日</span><button data-del="${r.id}" aria-label="削除">✕</button></div>`).join("") : `<div class="empty">まだ記録がありません</div>`;
   if (!$("pageCal").hidden) renderWorkSum();
   $("mornLeave").innerHTML = leaveDueNow() ? `<button class="leavedue" data-leave>🌴 今月分の有給が、まだ記録されていません(残り${fmtDays(leaveData.left)}日) ›</button>` : "";
