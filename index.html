@@ -268,6 +268,25 @@
   .lrow .xpb.snzb { gap:4px; flex-wrap:nowrap; margin-top:2px; }
   .lrow .xpb.snzb .xsnz { flex:1 1 auto; min-width:0; white-space:nowrap; text-align:center; font-size:12px; font-weight:700; color:var(--acc); border:1px solid var(--acc); border-radius:9px; background:var(--card); padding:5px 1px; letter-spacing:-.03em; }
   @media (max-width:350px) { .lrow .xpb.snzb .xsnz { font-size:10.5px; } }
+  /* 🌙 昨夜の提案(夜の振り返り)。押したものだけ反映する */
+  .night .np { border-top:1px solid var(--line); padding:9px 0 8px; }
+  .night .np:first-of-type { border-top:none; }
+  .night .np.nhide { display:none; }
+  .night .nt { font-weight:700; line-height:1.4; }
+  .night .nr { font-size:13px; color:var(--muted); margin-top:2px; }
+  .night .nask { font-size:13px; color:#9a6200; font-weight:700; margin-top:2px; }
+  .night .nb { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .night .nb button, .night .nb label { font-size:12.5px; font-weight:700; color:var(--acc); border:1px solid var(--acc); border-radius:9px; background:var(--card); padding:5px 8px; min-height:0; width:auto; }
+  .night .nb button:active, .night .nb label:active { background:#e3f0ff; }
+  .night .nb label { position:relative; overflow:hidden; display:inline-flex; align-items:center; }
+  .night .nb label input { position:absolute; inset:0; width:100%; height:100%; opacity:0; border:none; padding:0; margin:0; min-height:0; }
+  .night .nb button.off { opacity:.4; }
+  .ntag { display:inline-block; border-radius:6px; padding:0 6px; font-size:11px; font-weight:700; margin-right:4px; vertical-align:1px; }
+  .ntag.tomorrow { background:#e3f0ff; color:#1e5fb8; } .ntag.week { background:#eef8f1; color:#2e7d4f; } .ntag.review_due { background:#fff1d6; color:#9a6200; }
+  .night .nwarn { background:#fff6e5; border:1px solid #f0b429; border-radius:10px; padding:8px 10px; font-size:14px; }
+  .night .npri { padding:4px 0; display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .homenight { display:block; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 10px; font-weight:700; color:var(--ink); }
+  .homenight.warn { background:#fff6e5; border-color:#f0b429; }
   /* 📅日付:透明の日付の欄をボタンに重ね、押すとiPhoneの日付を選ぶ画面が出る */
   .lrow .xsnz.pickd { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; }
   .lrow .xsnz.pickd input { position:absolute; inset:0; width:100%; height:100%; opacity:0; border:none; padding:0; margin:0; min-height:0; }
@@ -649,6 +668,7 @@
 
   <!-- ☀️ 朝のレポート(Macの定期タスクが毎朝5時に置く) -->
   <div id="pageMorning" hidden>
+    <div id="nightBox"></div>
     <div id="mornLeave"></div>
     <div class="card">
       <div class="sec"><span>今の気分は?</span><small>押すと記録します</small></div>
@@ -682,6 +702,7 @@
   <div id="pageHome" hidden>
     <header><h1 id="homeDate"></h1><span class="hdbtns"><button class="link" id="openFind" aria-label="全部から探す" style="font-size:20px">🔍</button><button class="link" id="openSettings" aria-label="設定" style="font-size:22px">⚙</button></span></header>
     <div id="homeToday"></div>
+    <div id="homeNight"></div>
     <div id="home"></div>
   </div>
 
@@ -867,7 +888,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "8b77bdf3dd1aa6ffef3bb35793f85deacc890aac";
+const BUILD = "0f80e0abb261c5f4c8ce7f6b9a6966e195c9dc2c";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -980,7 +1001,7 @@ function showPage(page, fromPop = false) {
   if (page === "pageLeave") loadLeave();
   if (page === "pageNote") loadNote();
   if (page === "pageMemo") loadMemos();
-  if (page === "pageMorning") { loadReport(listenDate || undefined); loadWeather(); loadLeave(); } // 聞いている日があればその日のまま
+  if (page === "pageMorning") { loadNight(); loadReport(listenDate || undefined); loadWeather(); loadLeave(); } // 聞いている日があればその日のまま
   if (page === "pageSet") showStoreInfo();
   if (page === "pageSet") { $("pass").value = settings.pass || ""; $("api").value = settings.api || ""; $("device").value = settings.device || ""; $("clearMin").value = String(settings.clearMin ?? 60); $("aiModel").value = settings.model || "opus"; $("sttPick").value = sttNow(); loadUsage(); loadTrash(); loadLineUsers(); }
   if (page === "pageSpeak") requestAnimationFrame(growAll);
@@ -2707,6 +2728,7 @@ async function pullTasks() {
 async function loadHome() {
   pullTasks();
   loadToday();
+  loadNight();
   const d = new Date();
   $("homeDate").textContent = `${d.getMonth() + 1}月${d.getDate()}日(${WEEK[d.getDay()]})`;
   if (!$("home").children.length) $("home").innerHTML = `<div class="muted">読み込み中…</div>`;
@@ -3040,6 +3062,84 @@ async function loadReport(date) {
   } catch (e) { $("report").innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
 }
 $("repDate").onchange = () => loadReport($("repDate").value);
+
+// 🌙 昨夜の提案(夜の振り返り。Macの台本が毎晩21:30に作る)。AIは提案するだけで、ToDoは本人がここで押したときだけ変わる。
+// 押すと /api/review の apply に approved:true を付けて送る(サーバーはこの印がないと何もしない)
+let nightData = null, nightAll = false;
+const NIGHT_SHOW = 5; // 提案が多い日は、はじめの5件だけ見せる
+const NIGHT_TAG = { tomorrow: "今日やる", week: "今週中に", review_due: "期限の見直し" };
+const nightDue = (i) => (i.overdue_days ? `${i.overdue_days}日過ぎ` : !i.due ? "期限なし" : `期限 ${md(i.due).replace(/\(.\)$/, "")}`);
+async function loadNight() {
+  try { nightData = await post("/api/review", { action: "get", date: todayStr() }); }
+  catch (e) { nightData = null; $("nightBox").innerHTML = `<div class="muted">🌙 昨夜の提案を読めませんでした(${esc(e.message)})</div>`; return; }
+  renderNight();
+}
+function renderNight() {
+  const d = nightData, box = $("nightBox"), home = $("homeNight");
+  if (!d || d.status === "running") { box.innerHTML = ""; home.innerHTML = ""; return; }
+  if (d.status !== "ok") {
+    // 夜の振り返りが動かなかった・失敗した:黙らずに理由を出す
+    box.innerHTML = `<div class="card night"><div class="sec"><span>🌙 昨夜の振り返り</span></div><div class="nwarn">⚠️ ${esc(d.message || "")}</div></div>`;
+    home.innerHTML = `<button class="homenight warn" data-go="night">⚠️ 昨夜の振り返りは動いていません ›</button>`;
+    return;
+  }
+  const open = d.items.filter((i) => !i.done && i.state === "未対応"), acted = d.items.length - open.length;
+  const pri = d.priority.filter((p) => !p.item.done);
+  const btns = (i) => {
+    const b = [];
+    if (i.verdict === "tomorrow" && i.due !== todayStr()) b.push(`<button data-op="due" data-date="${todayStr()}">📅 今日に</button>`);
+    if (i.verdict !== "tomorrow") b.push(`<label>📅 日付を選ぶ<input type="date" data-op="due" min="${todayStr()}" value="${i.due && i.due >= todayStr() ? i.due : ""}"></label>`);
+    if (i.verdict === "review_due" && i.due) b.push(`<button data-op="due" data-date="">期限なし</button>`);
+    if (!i.focused) b.push(`<button data-op="focus">⭐ 今やることに</button>`);
+    b.push(`<button data-op="done">✓ 完了</button>`, `<button data-op="keep">このまま</button>`);
+    return b.join("");
+  };
+  box.innerHTML = `<div class="card night">
+    <div class="sec"><span>🌙 昨夜の提案</span><small>${esc(md(d.for_date).replace(/\(.\)$/, ""))}の分</small></div>
+    <div class="muted" style="margin:-4px 0 6px">秘書の提案です。押したものだけ変わります</div>
+    ${pri.length ? `<div class="lbl">👉 今日の優先</div>${pri.map((p) => `<div class="npri"><span>${esc(p.item.title)}<span class="nr"> — ${esc(p.why)}</span></span>${p.item.focused ? "" : `<span class="nb" data-pid="${p.item.id}"><button data-op="focus">⭐</button></span>`}</div>`).join("")}` : ""}
+    ${open.length ? open.map((i, n) => `<div class="np${n >= NIGHT_SHOW && !nightAll ? " nhide" : ""}" data-pid="${i.id}">
+      <div class="nt"><span class="ntag ${i.verdict}">${NIGHT_TAG[i.verdict]}</span>${esc(i.title)}${i.focused ? " ⭐" : ""}</div>
+      <div class="nr">${/日過ぎ|期限なし/.test(i.reason) ? "" : esc(nightDue(i)) + "・"}${esc(i.reason)}</div>
+      ${i.ask_review ? `<div class="nask">期限を見直しますか?</div>` : ""}
+      <div class="nb" data-pid="${i.id}">${btns(i)}</div></div>`).join("") + (open.length > NIGHT_SHOW && !nightAll ? `<button class="link" id="nightMore">ほか${open.length - NIGHT_SHOW}件を見る ›</button>` : "") : `<div class="muted">残っている提案はありません</div>`}
+    ${acted ? `<div class="muted" style="margin-top:6px">済んだ・決めた提案 ${acted}件</div>` : ""}
+  </div>`;
+  home.innerHTML = open.length ? `<button class="homenight" data-go="night">🌙 昨夜の提案 ${open.length}件${pri.length ? `・今日の優先 ${pri.length}件` : ""} ›</button>` : "";
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-go=night]")) showPage("pageMorning"); });
+async function nightAct(pid, op, date, el) {
+  const p = nightData?.items.find((i) => i.id === pid);
+  if (!p) return;
+  const group = el.closest(".nb"); group?.querySelectorAll("button,label").forEach((b) => b.classList.add("off"));
+  const prev = { due: p.due || "", focused: p.focused };
+  try {
+    const r = await post("/api/review", { action: "apply", proposal_id: pid, approved: true, op, date });
+    if (r.warn) alert(r.warn);
+    const msg = op === "due" ? (date ? `${md(date)}にしました` : "期限なしにしました") : op === "done" ? "完了にしました" : op === "focus" ? "⭐ 今やることに入れました" : "このままにしました";
+    // 取り消す:ToDoはいつもの窓口で元に戻し、提案の印も「未対応」に戻す
+    toast(msg, { label: "取り消す", run: async () => {
+      try {
+        if (op === "due") await post("/api/item", { action: "update", id: p.item_id, item: { due: prev.due } });
+        if (op === "done") await post("/api/item", { action: "update", id: p.item_id, item: { status: "未着手" } });
+        if (op === "focus" && !prev.focused) await post("/api/item", { action: "focus", id: p.item_id, on: false });
+        await post("/api/review", { action: "apply", proposal_id: pid, approved: true, op: "reset" });
+        toast("元に戻しました"); loadNight();
+      } catch (e2) { alert(e2.message); }
+    } });
+    await loadNight();
+  } catch (err) { group?.querySelectorAll(".off").forEach((b) => b.classList.remove("off")); alert(err.message); }
+}
+$("nightBox").addEventListener("click", (e) => {
+  if (e.target.closest("#nightMore")) { nightAll = true; renderNight(); return; }
+  const b = e.target.closest("button[data-op]"); if (!b) return;
+  const g = b.closest(".nb"); let pid = Number(g.dataset.pid);
+  nightAct(pid, b.dataset.op, b.dataset.date, b);
+});
+$("nightBox").addEventListener("change", (e) => {
+  const inp = e.target.closest("input[data-op]"); if (!inp || !inp.value) return;
+  nightAct(Number(inp.closest(".nb").dataset.pid), "due", inp.value, inp);
+});
 
 // 🔊 朝のレポートの読み上げ。Macの定期タスクが作った音声ファイルを、押したときに読み込む(開くたびに通信量を使わないように)。
 // 音声ファイルとして再生するので、画面を消しても止まらず、車のBluetoothの再生・一時停止も使える
