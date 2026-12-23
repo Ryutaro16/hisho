@@ -272,6 +272,7 @@
   .night .np { border-top:1px solid var(--line); padding:9px 0 8px; }
   .night .np:first-of-type { border-top:none; }
   .night .np.nhide { display:none; }
+  .night .ndone { margin-top:6px; font-size:13px; font-weight:700; color:#2e7d4f; }
   .night .nt { font-weight:700; line-height:1.4; }
   .night .nr { font-size:13px; color:var(--muted); margin-top:2px; }
   .night .nask { font-size:13px; color:#9a6200; font-weight:700; margin-top:2px; }
@@ -888,7 +889,7 @@
 const DEFAULT_API = location.hostname.endsWith("github.io") ? "https://hisho.kinmon-push.workers.dev" : "";
 // 公開した版の印(deploy.sh が公開のときにこの行だけ書き換える)。GitHub Pages は古い版を10分ほど覚えていて、
 // iPhone が前の画面のまま開くことがあるので、開いたとき・画面に戻ったときに最新の版を確かめ、違えば読み直す
-const BUILD = "0f80e0abb261c5f4c8ce7f6b9a6966e195c9dc2c";
+const BUILD = "3588ddd874e865989ee9715877d10096b43e3162";
 async function checkUpdate() {
   if (BUILD.startsWith("__") || recording || busy || sending || queue.length || !$("listenAudio").paused) return;
   try {
@@ -3066,6 +3067,9 @@ $("repDate").onchange = () => loadReport($("repDate").value);
 // 🌙 昨夜の提案(夜の振り返り。Macの台本が毎晩21:30に作る)。AIは提案するだけで、ToDoは本人がここで押したときだけ変わる。
 // 押すと /api/review の apply に approved:true を付けて送る(サーバーはこの印がないと何もしない)
 let nightData = null, nightAll = false;
+// この画面で押した提案は、その場に「✓ ○○にしました」と残す(すぐ消すと行が詰まり、次のタップが別の行のボタンに当たるため)
+const nightActed = new Map(); // 提案の番号 → 結果の文
+let nightPickAt = 0; // 日付の画面を閉じた時刻。直後のタップは受け付けない(閉じるタップが下のボタンに当たらないように)
 const NIGHT_SHOW = 5; // 提案が多い日は、はじめの5件だけ見せる
 const NIGHT_TAG = { tomorrow: "今日やる", week: "今週中に", review_due: "期限の見直し" };
 const nightDue = (i) => (i.overdue_days ? `${i.overdue_days}日過ぎ` : !i.due ? "期限なし" : `期限 ${md(i.due).replace(/\(.\)$/, "")}`);
@@ -3083,7 +3087,7 @@ function renderNight() {
     home.innerHTML = `<button class="homenight warn" data-go="night">⚠️ 昨夜の振り返りは動いていません ›</button>`;
     return;
   }
-  const open = d.items.filter((i) => !i.done && i.state === "未対応"), acted = d.items.length - open.length;
+  const open = d.items.filter((i) => nightActed.has(i.id) || (!i.done && i.state === "未対応")), acted = d.items.length - open.length;
   const pri = d.priority.filter((p) => !p.item.done);
   const btns = (i) => {
     const b = [];
@@ -3102,10 +3106,11 @@ function renderNight() {
       <div class="nt"><span class="ntag ${i.verdict}">${NIGHT_TAG[i.verdict]}</span>${esc(i.title)}${i.focused ? " ⭐" : ""}</div>
       <div class="nr">${/日過ぎ|期限なし/.test(i.reason) ? "" : esc(nightDue(i)) + "・"}${esc(i.reason)}</div>
       ${i.ask_review ? `<div class="nask">期限を見直しますか?</div>` : ""}
-      <div class="nb" data-pid="${i.id}">${btns(i)}</div></div>`).join("") + (open.length > NIGHT_SHOW && !nightAll ? `<button class="link" id="nightMore">ほか${open.length - NIGHT_SHOW}件を見る ›</button>` : "") : `<div class="muted">残っている提案はありません</div>`}
+      ${nightActed.has(i.id) ? `<div class="ndone">✓ ${esc(nightActed.get(i.id))}</div>` : `<div class="nb" data-pid="${i.id}">${btns(i)}</div>`}</div>`).join("") + (open.length > NIGHT_SHOW && !nightAll ? `<button class="link" id="nightMore">ほか${open.length - NIGHT_SHOW}件を見る ›</button>` : "") : `<div class="muted">残っている提案はありません</div>`}
     ${acted ? `<div class="muted" style="margin-top:6px">済んだ・決めた提案 ${acted}件</div>` : ""}
   </div>`;
-  home.innerHTML = open.length ? `<button class="homenight" data-go="night">🌙 昨夜の提案 ${open.length}件${pri.length ? `・今日の優先 ${pri.length}件` : ""} ›</button>` : "";
+  const left = open.filter((i) => !nightActed.has(i.id)).length;
+  home.innerHTML = left ? `<button class="homenight" data-go="night">🌙 昨夜の提案 ${left}件${pri.length ? `・今日の優先 ${pri.length}件` : ""} ›</button>` : "";
 }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-go=night]")) showPage("pageMorning"); });
 async function nightAct(pid, op, date, el) {
@@ -3117,6 +3122,7 @@ async function nightAct(pid, op, date, el) {
     const r = await post("/api/review", { action: "apply", proposal_id: pid, approved: true, op, date });
     if (r.warn) alert(r.warn);
     const msg = op === "due" ? (date ? `${md(date)}にしました` : "期限なしにしました") : op === "done" ? "完了にしました" : op === "focus" ? "⭐ 今やることに入れました" : "このままにしました";
+    if (op !== "focus") nightActed.set(pid, msg);
     // 取り消す:ToDoはいつもの窓口で元に戻し、提案の印も「未対応」に戻す
     toast(msg, { label: "取り消す", run: async () => {
       try {
@@ -3124,7 +3130,7 @@ async function nightAct(pid, op, date, el) {
         if (op === "done") await post("/api/item", { action: "update", id: p.item_id, item: { status: "未着手" } });
         if (op === "focus" && !prev.focused) await post("/api/item", { action: "focus", id: p.item_id, on: false });
         await post("/api/review", { action: "apply", proposal_id: pid, approved: true, op: "reset" });
-        toast("元に戻しました"); loadNight();
+        nightActed.delete(pid); toast("元に戻しました"); loadNight();
       } catch (e2) { alert(e2.message); }
     } });
     await loadNight();
@@ -3133,12 +3139,25 @@ async function nightAct(pid, op, date, el) {
 $("nightBox").addEventListener("click", (e) => {
   if (e.target.closest("#nightMore")) { nightAll = true; renderNight(); return; }
   const b = e.target.closest("button[data-op]"); if (!b) return;
+  if (Date.now() - nightPickAt < 1000) return; // 日付の画面を閉じたタップが当たっただけ
+  if (b.dataset.op === "duecancel") { renderNight(); return; }
+  if (b.dataset.op === "dueok") { const v = b.closest(".nb").querySelector("input[type=date]")?.value; if (v) nightAct(Number(b.closest(".nb").dataset.pid), "due", v, b); return; }
   const g = b.closest(".nb"); let pid = Number(g.dataset.pid);
   nightAct(pid, b.dataset.op, b.dataset.date, b);
 });
+// 日付の欄に触れている間・閉じた直後は、ほかのボタンを受け付けない
+for (const ev of ["focusin", "focusout", "input"]) $("nightBox").addEventListener(ev, (e) => { if (e.target.matches?.("input[type=date]")) nightPickAt = Date.now(); });
+// 日付の欄が変わっても、すぐには保存しない(iPhoneは欄を開いた瞬間に今日を入れて「変わった」と知らせてくるため)。
+// 「📅 12/26(土) この日にする/やめる」に変えて、押したときだけ保存する。選んでいる途中に画面を描き直すと選ぶ画面が閉じるので、
+// その行のボタンだけを書き換え、日付の欄そのものは残す
 $("nightBox").addEventListener("change", (e) => {
-  const inp = e.target.closest("input[data-op]"); if (!inp || !inp.value) return;
-  nightAct(Number(inp.closest(".nb").dataset.pid), "due", inp.value, inp);
+  const inp = e.target.closest("input[data-op]"); if (!inp) return;
+  nightPickAt = Date.now();
+  const g = inp.closest(".nb"), lbl = inp.closest("label");
+  if (!inp.value) { renderNight(); return; }
+  lbl.firstChild.textContent = `📅 ${md(inp.value)} `;
+  g.querySelectorAll("button").forEach((b) => (b.hidden = true));
+  if (!g.querySelector("[data-op=dueok]")) g.insertAdjacentHTML("beforeend", `<button data-op="dueok">この日にする</button><button data-op="duecancel">やめる</button>`);
 });
 
 // 🔊 朝のレポートの読み上げ。Macの定期タスクが作った音声ファイルを、押したときに読み込む(開くたびに通信量を使わないように)。
